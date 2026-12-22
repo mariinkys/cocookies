@@ -124,7 +124,7 @@
   }
 
   .picture {
-    @apply overflow-hidden rounded-[2rem] bg-line;
+    @apply overflow-hidden rounded-4xl bg-line;
   }
 
   .button {
