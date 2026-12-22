@@ -1,6 +1,6 @@
 <div align="center">
   <br>
-  <img src="./frontend/src/assets/icon.png" width="150" />
+  <img src="./public/logo.svg" width="150" />
   <h1>Cocookies</h1>
 
 ![GitHub License](https://img.shields.io/github/license/mariinkys/cocookies)
@@ -11,25 +11,76 @@
 
 ## Features
 
-- Multiple Users (can share recipes)
-- Guest access: browse shared recipes read-only, no account needed
-- Recipe Nutrition Info
-- PDF Generation
-- AI Import of recipes (from images, PDFs...)
-
-And more
+- Multiple users, who can share recipes with each other
+- Guest access: read shared recipes without an account
+- Ingredient quantities that adapt to the number of servings
+- Nutrition facts
+- PDF download
+- AI import from photos, PDFs and websites, with your own [Ollama](https://ollama.com)
+- Spanish and English, light and dark themes
 
 ## Self-hosting
 
-Copy `.env.example` to `.env`, set at least `JWT_SECRET`, and run `docker compose up -d`.
-The app is served on port 8080. Configuration options are documented in
-[backend/README.md](./backend/README.md#configuration). Databases from previous versions are
-migrated automatically on start-up.
+```sh
+docker compose up -d
+```
+
+The app is served on port 8080. Create your account and, if nobody else needs one, set
+`ALLOW_REGISTRATION=false`.
+
+| Variable | Default | |
+|---|---|---|
+| `COOKIE_SECURE` | `false` | Set it to `true` when serving over HTTPS |
+| `TRUST_PROXY` | `false` | Set it to `true` only behind a reverse proxy you control |
+| `GUEST_ACCESS` | `true` | Shared recipes can be read without an account |
+| `ALLOW_REGISTRATION` | `true` | New accounts can be created |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama 0.5 or later |
+| `OLLAMA_MODEL` | `gemma3:4b` | Must accept images to import photos |
+| `DB_URL` | `cocookies.db` | Path of the SQLite file |
+
+Behind a reverse proxy, forward the original `Host` header including the port (in nginx,
+`proxy_set_header Host $http_host;`), or sign-in requests may be rejected. Allow bodies of 20 MB and
+responses of up to 5 minutes for the AI import.
+
+### Upgrading from 0.x
+
+Back up the database first. It is migrated on start-up and everybody has to sign in again. There is
+now a single image, `ghcr.io/mariinkys/cocookies`, listening on port 8080, instead of separate
+backend and frontend images. `JWT_SECRET` and `CORS_ALLOWED_ORIGIN` are no longer used.
+
+The unused `admin@example.com` account that earlier versions created is removed. If you did use it
+and never changed its password, change it now: that password is public.
 
 ## Development
 
-- Backend (Rust): `cd backend && cargo run` — see [backend/README.md](./backend/README.md)
-- Frontend (Vue): `cd frontend && pnpm install && pnpm dev`
+You need Rust and [cargo-leptos](https://github.com/leptos-rs/cargo-leptos):
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install cargo-leptos --locked
+cargo leptos watch
+```
+
+The app is served on http://localhost:3000. Run the tests with:
+
+```sh
+cargo test -p app --features ssr
+cargo test -p server
+```
+
+```
+app/              everything the server and the browser share
+├── src/api.rs        server functions: the only door to the data
+├── src/backend/      server only: accounts, recipes, AI import, PDF
+├── src/components/   layout, form pieces, cookie drawings
+├── src/pages/        one file per page
+├── src/i18n.rs       Spanish and English texts
+└── src/models.rs     data types and their validation
+frontend/         WebAssembly entry point
+server/           axum server: routes and security headers
+migrations/       SQLite schema
+style/            Tailwind theme
+```
 
 ## About me
 
@@ -42,3 +93,5 @@ You can also help do this and more projects, [Buy me a Coffee](https://www.buyme
 Copyright 2026 © Alex Marín
 
 Released under the terms of the [GPL-3.0](./LICENSE)
+
+The bundled fonts (Bagel Fat One, Figtree and Gelasio) are released under the SIL Open Font License.

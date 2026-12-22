@@ -1,0 +1,232 @@
+@import "tailwindcss" source(none);
+@source "../app/src";
+
+@font-face {
+  font-family: "Bagel Fat One";
+  src: url("/fonts/bagel-fat-one.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+@theme inline {
+  --font-sans: "Figtree", system-ui, sans-serif;
+  --font-display: "Bagel Fat One", "Figtree", sans-serif;
+
+  --color-lid: light-dark(#1d3fae, #1b3592);
+  --color-tray: light-dark(#eef2fc, #0c1230);
+  --color-paper: light-dark(#ffffff, #171f47);
+  --color-line: light-dark(#cdd7f2, #323e78);
+  --color-ink: light-dark(#321810, #eef1ff);
+  --color-muted: light-dark(#6b5650, #aab4dd);
+  --color-blue: light-dark(#1d3fae, #a3b8ff);
+  --color-on-blue: light-dark(#ffffff, #0c1230);
+  --color-butter: #ffd36b;
+  --color-berry: light-dark(#b01f42, #ff92a8);
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply flex min-h-dvh flex-col bg-tray font-sans text-ink;
+  }
+
+  a {
+    @apply text-blue underline decoration-2 underline-offset-4;
+  }
+
+  :focus-visible {
+    @apply outline-3 outline-offset-2 outline-blue;
+  }
+
+  header :focus-visible {
+    @apply outline-butter;
+  }
+}
+
+@layer components {
+  .lid {
+    @apply relative bg-lid;
+  }
+
+  .lid::after {
+    @apply absolute inset-x-0 top-full h-3;
+    content: "";
+    background: radial-gradient(circle at 12px 0, var(--color-lid) 11.5px, transparent 12px) repeat-x
+      0 0 / 24px 12px;
+  }
+
+  .icon {
+    @apply size-6 shrink-0 fill-none stroke-current stroke-2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .nav-bar {
+    @apply fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 bg-lid px-2 md:static md:flex md:items-center md:gap-6 md:px-0;
+  }
+
+  body:has(.nav-bar) {
+    @apply max-md:pb-16;
+  }
+
+  .nav-link {
+    @apply flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold text-white no-underline md:h-auto md:text-base md:decoration-2 md:hover:underline;
+  }
+
+  .nav-link .icon {
+    @apply md:hidden;
+  }
+
+  .nav-link[aria-current="page"] {
+    @apply text-butter md:underline;
+  }
+
+  .nav-new .icon {
+    @apply rounded-full bg-butter text-[#321810];
+  }
+
+  .nav-new,
+  .nav-new[aria-current="page"] {
+    @apply md:rounded-full md:bg-butter md:px-5 md:py-2.5 md:font-bold md:text-[#321810] md:no-underline md:hover:brightness-105;
+  }
+
+  .page-title {
+    @apply font-display text-4xl leading-tight text-balance text-blue sm:text-5xl;
+  }
+
+  .section-title {
+    @apply font-display text-2xl text-blue;
+  }
+
+  .panel {
+    @apply rounded-2xl bg-paper p-5 sm:p-7;
+  }
+
+  .panel-butter {
+    @apply border-2 border-butter;
+  }
+
+  .picture {
+    @apply overflow-hidden rounded-[2rem] bg-line;
+  }
+
+  .button {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-full border-2 border-transparent px-5 py-2 font-bold no-underline disabled:cursor-wait disabled:opacity-60;
+  }
+
+  .button-primary {
+    @apply bg-blue text-on-blue hover:brightness-115;
+  }
+
+  .button-butter {
+    @apply bg-butter text-[#321810] hover:brightness-105;
+  }
+
+  .button-plain {
+    @apply border-line text-blue hover:border-blue;
+  }
+
+  .button-danger {
+    @apply bg-berry text-paper hover:brightness-110;
+  }
+
+  .button-delete {
+    @apply gap-2 border-line px-4 text-berry hover:border-berry;
+  }
+
+  .button-delete.compact {
+    @apply max-lg:px-2;
+  }
+
+  .button-delete.compact span {
+    @apply max-lg:hidden;
+  }
+
+  .dialog {
+    @apply m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl bg-paper p-6 text-ink backdrop:bg-black/60;
+  }
+
+  .round-button {
+    @apply inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-line font-bold text-blue hover:border-blue disabled:cursor-default disabled:opacity-35 disabled:hover:border-line;
+  }
+
+  .input {
+    @apply w-full rounded-xl border-2 border-line bg-paper px-3.5 py-2 text-ink placeholder:text-muted focus:border-blue focus:outline-none;
+  }
+
+  select.input {
+    @apply cursor-pointer appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236d82cf' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
+    background-position: right 0.7rem center;
+    background-size: 0.875rem;
+  }
+
+  .tag {
+    @apply rounded-full bg-paper px-3 py-1 text-sm font-semibold;
+  }
+
+  .card-category {
+    @apply absolute bottom-2.5 left-2.5 max-w-[calc(100%-1.25rem)] truncate text-ink;
+  }
+
+  .card-shared {
+    @apply absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-lid text-butter sm:top-2.5 sm:right-2.5 sm:size-9;
+  }
+
+  .card-shared .icon {
+    @apply size-4 sm:size-5;
+  }
+
+  .card-details {
+    @apply mt-1.5 flex gap-4 text-sm font-medium whitespace-nowrap text-muted;
+  }
+
+  .card-details > span {
+    @apply flex items-center gap-1.5;
+  }
+
+  .card-details .icon {
+    @apply size-4 text-blue;
+  }
+
+  .tag-butter {
+    @apply bg-butter text-[#321810];
+  }
+
+  .message {
+    @apply rounded-xl border-2 px-4 py-2.5 font-semibold;
+  }
+
+  .message-error {
+    @apply border-berry text-berry;
+  }
+
+  .message-success {
+    @apply border-butter bg-butter text-[#321810];
+  }
+
+  .ingredient {
+    @apply flex cursor-pointer gap-3 py-2.5;
+  }
+
+  .ingredient:has(:checked) {
+    @apply text-muted line-through;
+  }
+}

@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = ["app", "frontend", "server"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/mariinkys/cocookies"
+authors = ["Alex Marín"]
+publish = false
+
+[workspace.dependencies]
+leptos = "0.8.23"
+leptos_axum = "0.8.10"
+leptos_meta = "0.8.7"
+leptos_router = "0.8.17"
+server_fn = { version = "0.8.13", features = ["multipart"] }
+
+anyhow = "1.0.105"
+axum = "0.8.9"
+base64 = "0.23.1"
+bcrypt = "0.19.3"
+console_error_panic_hook = "0.1.7"
+getrandom = "0.4.4"
+http = "1.6.0"
+http-body-util = "0.1.5"
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+lopdf = { version = "0.48.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+scraper = { version = "0.29.0", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+skrifa = "0.50.0"
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite-bundled"] }
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["compression-br", "compression-gzip", "csrf", "set-header", "trace"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+wasm-bindgen = "0.2.130"
+web-sys = "0.3.107"
+
+[profile.release]
+codegen-units = 1
+lto = true
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+
+[[workspace.metadata.leptos]]
+name = "cocookies"
+bin-package = "server"
+lib-package = "frontend"
+site-root = "target/site"
+site-pkg-dir = "pkg"
+tailwind-input-file = "style/tailwind.css"
+assets-dir = "public"
+site-addr = "127.0.0.1:3000"
+reload-port = 3001
+browserquery = "defaults"
+env = "DEV"
+lib-profile-release = "wasm-release"

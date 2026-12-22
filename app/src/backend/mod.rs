@@ -1,0 +1,43 @@
+pub mod auth;
+pub mod config;
+pub mod db;
+pub mod fetch;
+pub mod import;
+pub mod pdf;
+pub mod rate_limit;
+pub mod recipes;
+
+use std::{sync::Arc, time::Duration};
+
+use sqlx::SqlitePool;
+use tokio::sync::Semaphore;
+
+use config::Config;
+use rate_limit::RateLimiter;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub config: Arc<Config>,
+    pub db: SqlitePool,
+    pub http: reqwest::Client,
+    pub ollama: reqwest::Client,
+    pub login_limiter: Arc<RateLimiter>,
+    pub import_slots: Arc<Semaphore>,
+    pub pdf_slots: Arc<Semaphore>,
+}
+
+impl AppState {
+    pub async fn new(config: Config) -> anyhow::Result<Self> {
+        Ok(Self {
+            db: db::connect(&config.database).await?,
+            http: fetch::public_client()?,
+            ollama: reqwest::Client::builder()
+                .timeout(Duration::from_secs(300))
+                .build()?,
+            login_limiter: Arc::new(RateLimiter::new(config.login_attempts_per_minute)),
+            import_slots: Arc::new(Semaphore::new(2)),
+            pdf_slots: Arc::new(Semaphore::new(2)),
+            config: Arc::new(config),
+        })
+    }
+}

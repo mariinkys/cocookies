@@ -1,0 +1,167 @@
+#![recursion_limit = "256"]
+
+use app::{
+    App,
+    backend::{AppState, auth, pdf, recipes},
+    error::AppError,
+    models::Session,
+    preferences::lang_from_headers,
+    shell,
+};
+use axum::{
+    Router,
+    body::Body,
+    extract::{Path, Request, State},
+    http::{
+        HeaderMap, HeaderName, HeaderValue, StatusCode,
+        header::{
+            CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
+            STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+        },
+    },
+    middleware::{self, Next},
+    response::{IntoResponse, Redirect, Response},
+    routing::get,
+};
+use http_body_util::Limited;
+use leptos::{nonce::use_nonce, prelude::*};
+use leptos_axum::{
+    LeptosRoutes, ResponseOptions, file_and_error_handler_with_context, generate_route_list,
+};
+use tower_http::{
+    compression::CompressionLayer, csrf::CsrfLayer, set_header::SetResponseHeaderLayer,
+    trace::TraceLayer,
+};
+
+const MAX_BODY_BYTES: usize = 1024 * 1024;
+const MAX_IMPORT_BYTES: usize = 20 * 1024 * 1024;
+
+pub fn router(state: AppState, options: LeptosOptions) -> Router {
+    let context = {
+        let state = state.clone();
+        move || {
+            provide_context(state.clone());
+            set_content_security_policy();
+        }
+    };
+    let api = Router::new()
+        .route("/health", get(health))
+        .route("/recipes/{id}/pdf", get(download_pdf))
+        .with_state(state.clone());
+    let pages = Router::new()
+        .leptos_routes_with_context(&options, generate_route_list(App), context.clone(), {
+            let options = options.clone();
+            move || shell(options.clone())
+        })
+        .fallback(file_and_error_handler_with_context(context, shell))
+        .layer(middleware::from_fn_with_state(state.clone(), load_session))
+        .with_state(options);
+
+    let mut router =
+        pages
+            .merge(api)
+            .route(
+                "/sharedrecipes",
+                get(|| async { Redirect::permanent("/shared") }),
+            )
+            .route(
+                "/recipes/{id}/view",
+                get(|Path(id): Path<String>| async move {
+                    Redirect::permanent(&format!("/recipes/{id}"))
+                }),
+            )
+            .layer(middleware::from_fn(limit_body))
+            .layer(CsrfLayer::new())
+            .layer(CompressionLayer::new())
+            .layer(header(X_CONTENT_TYPE_OPTIONS, "nosniff"))
+            .layer(header(X_FRAME_OPTIONS, "DENY"))
+            .layer(header(REFERRER_POLICY, "same-origin"));
+    if state.config.cookie_secure {
+        router = router.layer(header(STRICT_TRANSPORT_SECURITY, "max-age=31536000"));
+    }
+    router.layer(TraceLayer::new_for_http())
+}
+
+fn header(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
+    SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value))
+}
+
+/// Only scripts carrying the nonce of this response can run.
+fn set_content_security_policy() {
+    let (Some(nonce), Some(response)) = (use_nonce(), use_context::<ResponseOptions>()) else {
+        return;
+    };
+    let live_reload = if cfg!(debug_assertions) { " ws:" } else { "" };
+    let policy = format!(
+        "default-src 'self'; \
+         script-src 'nonce-{nonce}' 'strict-dynamic' 'wasm-unsafe-eval'; \
+         connect-src 'self'{live_reload}; \
+         img-src 'self' data: https: http:; \
+         object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    );
+    if let Ok(policy) = HeaderValue::from_str(&policy) {
+        response.insert_header(CONTENT_SECURITY_POLICY, policy);
+    }
+}
+
+async fn load_session(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+    let Ok(account) = auth::current_account(&state, request.headers()).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    request.extensions_mut().insert(Session {
+        user: account.map(Into::into),
+        guest_access: state.config.guest_access,
+        allow_registration: state.config.allow_registration,
+    });
+    next.run(request).await
+}
+
+async fn limit_body(request: Request, next: Next) -> Response {
+    let max = if request.uri().path().starts_with("/api/import_recipe") {
+        MAX_IMPORT_BYTES
+    } else {
+        MAX_BODY_BYTES
+    };
+    next.run(request.map(|body| Body::new(Limited::new(body, max))))
+        .await
+}
+
+async fn health(State(state): State<AppState>) -> StatusCode {
+    if state.db.acquire().await.is_ok() {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
+}
+
+async fn download_pdf(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    match recipe_pdf(&state, &id, &headers).await {
+        Ok(pdf) => {
+            let headers = [
+                (CONTENT_TYPE, "application/pdf"),
+                (
+                    CONTENT_DISPOSITION,
+                    "attachment; filename=\"cocookies.pdf\"",
+                ),
+            ];
+            (headers, pdf).into_response()
+        }
+        Err(AppError::Unauthorized) => Redirect::to("/login").into_response(),
+        Err(AppError::NotFound) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn recipe_pdf(state: &AppState, id: &str, headers: &HeaderMap) -> Result<Vec<u8>, AppError> {
+    let account = auth::current_account(state, headers).await?;
+    if account.is_none() && !state.config.guest_access {
+        return Err(AppError::Unauthorized);
+    }
+    let user_id = account.map(|account| account.id);
+    let details = recipes::get(&state.db, user_id.as_deref(), id).await?;
+    pdf::render(state, details.recipe, lang_from_headers(headers)).await
+}
