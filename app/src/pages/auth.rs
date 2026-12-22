@@ -5,8 +5,9 @@ use leptos_router::components::{A, Redirect};
 use crate::{
     api::{Login, Register},
     components::{
-        form::{ErrorMessage, Field, action_error, go_to},
+        form::{Field, go_to},
         layout::use_session,
+        toast::on_finish,
     },
     i18n::use_texts,
 };
@@ -16,11 +17,7 @@ pub fn LoginPage() -> impl IntoView {
     let t = use_texts();
     let session = use_session().get_untracked();
     let login = ServerAction::<Login>::new();
-    Effect::new(move || {
-        if login.value().get().is_some_and(|result| result.is_ok()) {
-            go_to("/");
-        }
-    });
+    on_finish(move || login.value().get(), |_| go_to("/"));
 
     view! {
         <Title text=t.login />
@@ -41,7 +38,6 @@ pub fn LoginPage() -> impl IntoView {
                         required
                     />
                 </Field>
-                <ErrorMessage error=action_error(*login) />
                 <button class="button button-primary w-full" disabled=login.pending()>
                     {t.login}
                 </button>
@@ -74,11 +70,7 @@ pub fn LoginPage() -> impl IntoView {
 pub fn RegisterPage() -> impl IntoView {
     let t = use_texts();
     let register = ServerAction::<Register>::new();
-    Effect::new(move || {
-        if register.value().get().is_some_and(|result| result.is_ok()) {
-            go_to("/");
-        }
-    });
+    on_finish(move || register.value().get(), |_| go_to("/"));
 
     view! {
         <Title text=t.register />
@@ -111,7 +103,6 @@ pub fn RegisterPage() -> impl IntoView {
                         required
                     />
                 </Field>
-                <ErrorMessage error=action_error(*register) />
                 <button class="button button-primary w-full" disabled=register.pending()>
                     {t.register}
                 </button>

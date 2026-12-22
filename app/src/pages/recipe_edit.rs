@@ -8,9 +8,10 @@ use web_sys::{File, FormData, HtmlFormElement, wasm_bindgen::JsCast};
 use crate::{
     api::{get_recipe, import_recipe, list_labels, save_recipe},
     components::{
-        form::{ErrorMessage, Field, go_to},
+        form::{Field, go_to},
         layout::use_session,
         photo::PhotoField,
+        toast::{on_finish, use_toaster},
     },
     error::AppError,
     i18n::use_texts,
@@ -73,12 +74,14 @@ pub fn EditRecipePage() -> impl IntoView {
 fn ImportPanel(draft: RwSignal<Recipe>) -> impl IntoView {
     let t = use_texts();
     let import = Action::new_local(|form: &FormData| import_recipe(form.clone().into()));
-    let imported = move || import.value().get().is_some_and(|result| result.is_ok());
-    Effect::new(move || {
-        if let Some(Ok(recipe)) = import.value().get() {
+    let toaster = use_toaster();
+    on_finish(
+        move || import.value().get(),
+        move |recipe| {
             draft.set(recipe);
-        }
-    });
+            toaster.success(t.imported);
+        },
+    );
     let submit = move |ev: SubmitEvent| {
         ev.prevent_default();
         if let Ok(form) = FormData::new_with_form(&event_target(&ev)) {
@@ -104,20 +107,7 @@ fn ImportPanel(draft: RwSignal<Recipe>) -> impl IntoView {
                         <input class="input" type="url" name="url" placeholder="https://" />
                     </Field>
                 </div>
-                <ErrorMessage error=Signal::derive(move || {
-                    import.value().get().and_then(Result::err)
-                }) />
-                <p role="status">
-                    {move || {
-                        if import.pending().get() {
-                            t.importing
-                        } else if imported() {
-                            t.imported
-                        } else {
-                            ""
-                        }
-                    }}
-                </p>
+                <p role="status">{move || import.pending().get().then_some(t.importing)}</p>
                 <button class="button button-primary" disabled=import.pending()>
                     {t.import_submit}
                 </button>
@@ -354,31 +344,25 @@ fn form_data(
 fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
     let t = use_texts();
     let fields = Fields::from(recipe);
-    let form_error = RwSignal::new(None);
+    let toaster = use_toaster();
     let back = id
         .as_ref()
         .map_or("/".to_owned(), |id| format!("/recipes/{id}"));
 
     let save = Action::new_local(|form: &FormData| save_recipe(form.clone().into()));
-    Effect::new(move || {
-        if let Some(Ok(id)) = save.value().get() {
-            go_to(&format!("/recipes/{id}"));
-        }
-    });
+    on_finish(
+        move || save.value().get(),
+        |id| go_to(&format!("/recipes/{id}")),
+    );
     let submit = move |ev: SubmitEvent| {
         ev.prevent_default();
         match form_data(&event_target(&ev), id.as_deref(), fields) {
             Ok(form) => {
-                form_error.set(None);
                 save.dispatch_local(form);
             }
-            Err(error) => form_error.set(Some(error)),
+            Err(error) => toaster.error(t.error(&error)),
         }
     };
-    let error = Signal::derive(move || {
-        let save_error = || save.value().get().and_then(Result::err);
-        form_error.get().or_else(save_error)
-    });
 
     view! {
         <form class="space-y-8" on:submit=submit novalidate>
@@ -393,7 +377,6 @@ fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
                     <span class="block text-muted">{t.share_hint}</span>
                 </span>
             </label>
-            <ErrorMessage error />
             <div class="flex flex-wrap gap-3">
                 <button class="button button-primary" disabled=save.pending()>
                     {t.save_recipe}

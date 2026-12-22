@@ -6,8 +6,9 @@ use crate::{
     api::{DeleteRecipe, get_recipe},
     components::{
         dialog::{DeleteDialog, DeleteDialogButtons},
-        form::{ErrorMessage, action_error, go_to},
+        form::go_to,
         photo::Picture,
+        toast::on_finish,
     },
     i18n::use_texts,
     models::{Ingredient, Nutrition, RecipeDetails, Step, format_number},
@@ -280,11 +281,7 @@ fn NutritionTable(nutrition: Nutrition, servings: u32) -> impl IntoView {
 fn DeleteButton(id: String) -> impl IntoView {
     let t = use_texts();
     let delete = ServerAction::<DeleteRecipe>::new();
-    Effect::new(move || {
-        if delete.value().get().is_some_and(|result| result.is_ok()) {
-            go_to("/");
-        }
-    });
+    on_finish(move || delete.value().get(), |_| go_to("/"));
     view! {
         <DeleteDialog
             label=t.delete_recipe
@@ -294,7 +291,6 @@ fn DeleteButton(id: String) -> impl IntoView {
         >
             <ActionForm action=delete attr:class="space-y-5">
                 <input type="hidden" name="id" value=id />
-                <ErrorMessage error=action_error(*delete) />
                 <DeleteDialogButtons label=t.delete_recipe pending=delete.pending() />
             </ActionForm>
         </DeleteDialog>

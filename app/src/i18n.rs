@@ -167,6 +167,7 @@ texts! {
     per: "Por", "Per";
     whole_recipe: "Todas las raciones", "All servings";
     save_recipe: "Guardar receta", "Save recipe";
+    close: "Cerrar", "Close";
     cancel: "Cancelar", "Cancel";
     download_pdf: "Descargar PDF", "Download PDF";
     updated: "Actualizada el", "Updated on";

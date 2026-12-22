@@ -1,7 +1,10 @@
 use leptos::{context::Provider, html, prelude::*};
 
 use crate::{
-    components::icon::{Icon, TRASH},
+    components::{
+        icon::{Icon, TRASH},
+        toast::Toasts,
+    },
     i18n::use_texts,
 };
 
@@ -40,6 +43,8 @@ pub fn DeleteDialog(
             </h2>
             <p class="mt-2 mb-6">{warning}</p>
             <Provider value=dialog>{children()}</Provider>
+            // The page behind an open dialog is out of reach, its toasts included.
+            <Toasts />
         </dialog>
     }
 }

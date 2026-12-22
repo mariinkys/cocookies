@@ -18,7 +18,10 @@ use leptos_router::{
     path,
 };
 
-use components::layout::{Footer, Header, PrivateArea};
+use components::{
+    layout::{Footer, Header, PrivateArea},
+    toast::{Toaster, Toasts},
+};
 use models::Session;
 use pages::{
     account::AccountPage,
@@ -56,6 +59,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
 pub fn App() -> impl IntoView {
     provide_meta_context();
     provide_context(preferences::current_lang());
+    provide_context(Toaster::new());
     provide_context(RwSignal::new(
         SharedValue::new(request_session).into_inner(),
     ));
@@ -84,6 +88,7 @@ pub fn App() -> impl IntoView {
                 </Routes>
             </main>
             <Footer />
+            <Toasts />
         </Router>
     }
 }

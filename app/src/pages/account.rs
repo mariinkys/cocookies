@@ -5,8 +5,9 @@ use crate::{
     api::{ChangePassword, DeleteAccount, Logout, UpdateProfile},
     components::{
         dialog::{DeleteDialog, DeleteDialogButtons},
-        form::{ErrorMessage, Field, action_error, go_to},
+        form::{Field, go_to},
         layout::use_session,
+        toast::{on_finish, use_toaster},
     },
     i18n::{Lang, use_texts},
     models::User,
@@ -18,11 +19,7 @@ pub fn AccountPage() -> impl IntoView {
     let t = use_texts();
     let user = use_session().get_untracked().user;
     let logout = ServerAction::<Logout>::new();
-    Effect::new(move || {
-        if logout.value().get().is_some_and(|result| result.is_ok()) {
-            go_to("/login");
-        }
-    });
+    on_finish(move || logout.value().get(), |_| go_to("/login"));
 
     view! {
         <Title text=t.account />
@@ -42,25 +39,18 @@ pub fn AccountPage() -> impl IntoView {
 }
 
 #[component]
-fn SavedMessage(text: &'static str, #[prop(into)] show: Signal<bool>) -> impl IntoView {
-    view! {
-        <div role="status">
-            {move || show.get().then(|| view! { <p class="message message-success">{text}</p> })}
-        </div>
-    }
-}
-
-#[component]
 fn ProfileForm(user: User) -> impl IntoView {
     let t = use_texts();
     let update = ServerAction::<UpdateProfile>::new();
-    let saved = move || update.value().get().is_some_and(|result| result.is_ok());
+    let toaster = use_toaster();
     let session = use_session();
-    Effect::new(move || {
-        if let Some(Ok(user)) = update.value().get() {
+    on_finish(
+        move || update.value().get(),
+        move |user| {
             session.write().user = Some(user);
-        }
-    });
+            toaster.success(t.saved);
+        },
+    );
 
     view! {
         <ActionForm action=update attr:class="panel space-y-5">
@@ -78,8 +68,6 @@ fn ProfileForm(user: User) -> impl IntoView {
                     required
                 />
             </Field>
-            <ErrorMessage error=action_error(*update) />
-            <SavedMessage text=t.saved show=Signal::derive(saved) />
             <button class="button button-primary" disabled=update.pending()>
                 {t.save_changes}
             </button>
@@ -131,7 +119,11 @@ fn Preferences() -> impl IntoView {
 fn PasswordForm() -> impl IntoView {
     let t = use_texts();
     let change = ServerAction::<ChangePassword>::new();
-    let saved = move || change.value().get().is_some_and(|result| result.is_ok());
+    let toaster = use_toaster();
+    on_finish(
+        move || change.value().get(),
+        move |_| toaster.success(t.password_changed),
+    );
 
     view! {
         <ActionForm action=change attr:class="panel space-y-5">
@@ -165,8 +157,6 @@ fn PasswordForm() -> impl IntoView {
                     required
                 />
             </Field>
-            <ErrorMessage error=action_error(*change) />
-            <SavedMessage text=t.password_changed show=Signal::derive(saved) />
             <button class="button button-primary" disabled=change.pending()>
                 {t.change_password}
             </button>
@@ -178,11 +168,7 @@ fn PasswordForm() -> impl IntoView {
 fn DeleteAccountForm() -> impl IntoView {
     let t = use_texts();
     let delete = ServerAction::<DeleteAccount>::new();
-    Effect::new(move || {
-        if delete.value().get().is_some_and(|result| result.is_ok()) {
-            go_to("/login");
-        }
-    });
+    on_finish(move || delete.value().get(), |_| go_to("/login"));
 
     view! {
         <section class="panel">
@@ -203,7 +189,6 @@ fn DeleteAccountForm() -> impl IntoView {
                             required
                         />
                     </Field>
-                    <ErrorMessage error=action_error(*delete) />
                     <DeleteDialogButtons label=t.delete_account pending=delete.pending() />
                 </ActionForm>
             </DeleteDialog>

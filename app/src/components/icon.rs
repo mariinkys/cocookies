@@ -9,6 +9,9 @@ pub const PERSON: &str =
 pub const PLUS: &str = "M12 6v12M6 12h12";
 pub const CLOCK: &str = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2";
 pub const LEVEL: &str = "M6 20v-6M12 20V9M18 20V4";
+pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
+pub const ALERT: &str = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5v5.5M12 16.5v.1";
+pub const CLOSE: &str = "M7 7l10 10M17 7L7 17";
 pub const TRASH: &str = "M4 7h16M9.5 7V4h5v3M6 7l1 13h10l1-13M10 11v5M14 11v5";
 
 #[component]
