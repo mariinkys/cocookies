@@ -1,81 +1,38 @@
-# Note that for the app to work you have to give proper permissions to the mount directory of the app's backend, in this case: /media/ZimaOS-HD/AppData/Cocookies
 name: cocookies
 services:
-  backend:
+  cocookies:
+    container_name: cocookies
+    image: ghcr.io/mariinkys/cocookies:latest
     cpu_shares: 90
-    command: []
-    container_name: cocookies-backend
-    deploy:
-      resources:
-        limits:
-          memory: 16546189312
-        reservations:
-          devices: []
     environment:
+      - ALLOW_REGISTRATION=true
       - COOKIE_SECURE=false
-      - CORS_ALLOWED_ORIGIN=http://SERVERIP:8080
-      - DB_URL=/app/data/cocookies.db
       - GUEST_ACCESS=true
-      - JWT_SECRET=EnterYourOwn
       - OLLAMA_MODEL=gemma3:4b
       - OLLAMA_URL=http://SERVERIP:11434
-      - TRUST_PROXY=true
-    image: ghcr.io/mariinkys/cocookies-backend:latest
+      - TRUST_PROXY=false
     labels:
-      icon: https://raw.githubusercontent.com/mariinkys/cocookies/refs/heads/main/frontend/src/assets/icon.png
+      icon: https://raw.githubusercontent.com/mariinkys/cocookies/refs/heads/main/public/android-chrome-512x512.png
+    ports:
+      - target: 8080
+        published: "8080"
+        protocol: tcp
     restart: unless-stopped
     volumes:
       - type: bind
         source: /media/ZimaOS-HD/AppData/Cocookies
         target: /app/data
-    ports: []
-    devices: []
-    cap_add: []
-    networks:
-      - cocookies
-    privileged: false
-  frontend:
-    cpu_shares: 90
-    command: []
-    container_name: cocookies-frontend
-    depends_on:
-      backend:
-        condition: service_started
-        required: true
-    deploy:
-      resources:
-        limits:
-          memory: 16546189312
-        reservations:
-          devices: []
-    image: ghcr.io/mariinkys/cocookies-frontend:latest
-    labels:
-      icon: https://raw.githubusercontent.com/mariinkys/cocookies/refs/heads/main/frontend/src/assets/icon.png
-    ports:
-      - target: 80
-        published: "8080"
-        protocol: tcp
-    restart: unless-stopped
-    volumes: []
-    devices: []
-    cap_add: []
-    environment: []
-    networks:
-      - cocookies
-    privileged: false
-networks:
-  cocookies:
-    name: cocookies
 x-casaos:
+  main: cocookies
   author: self
   category: self
   hostname: ""
-  icon: https://raw.githubusercontent.com/mariinkys/cocookies/refs/heads/main/frontend/src/assets/icon.png
+  icon: https://raw.githubusercontent.com/mariinkys/cocookies/refs/heads/main/public/android-chrome-512x512.png
   index: /
   is_uncontrolled: false
   port_map: "8080"
   scheme: http
-  store_app_id: coocokies
+  store_app_id: cocookies
   title:
     custom: Cocookies
-    en_us: backend
+    en_us: Cocookies

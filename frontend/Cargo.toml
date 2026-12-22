@@ -1,0 +1,17 @@
+[package]
+name = "frontend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+app = { path = "../app", features = ["hydrate"] }
+console_error_panic_hook.workspace = true
+leptos.workspace = true
+wasm-bindgen.workspace = true

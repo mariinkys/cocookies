@@ -1,25 +1,22 @@
 services:
-  backend:
-    image: ghcr.io/${GITHUB_REPOSITORY}-backend:latest
+  cocookies:
+    image: ghcr.io/mariinkys/cocookies:latest
+    build: .
+    ports:
+      - "8080:8080"
     environment:
-      DB_URL: /app/data/cocookies.db
-      JWT_SECRET: ${JWT_SECRET}
-      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN}
-      COOKIE_SECURE: ${COOKIE_SECURE}
-      TRUST_PROXY: ${TRUST_PROXY:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       GUEST_ACCESS: ${GUEST_ACCESS:-true}
-      OLLAMA_URL: ${OLLAMA_URL}
-      OLLAMA_MODEL: ${OLLAMA_MODEL}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - sqlite_data:/app/data
-    restart: unless-stopped
-
-  frontend:
-    image: ghcr.io/${GITHUB_REPOSITORY}-frontend:latest
-    ports:
-      - "8080:80"
-    depends_on:
-      - backend
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
 volumes:

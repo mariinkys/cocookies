@@ -1,14 +1,9 @@
-### Rust ###
-/backend/target/
-
-### Editors ###
-.idea
-*.iml
-.vscode/
-
-## App
-docker-compose.override.yml
+/target/
 .env
+docker-compose.override.yml
+/images/
 *.db
 *.db-shm
 *.db-wal
+.idea
+.vscode/

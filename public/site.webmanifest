@@ -1,0 +1,12 @@
+{
+  "name": "Cocookies",
+  "short_name": "Cocookies",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1d3fae",
+  "background_color": "#eef2fc",
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
