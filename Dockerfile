@@ -16,6 +16,7 @@ ENV LEPTOS_OUTPUT_NAME=cocookies \
     LEPTOS_SITE_ROOT=/app/site \
     LEPTOS_SITE_ADDR=0.0.0.0:8080 \
     LEPTOS_ENV=PROD \
-    DB_URL=/app/data/cocookies.db
+    DB_URL=/app/data/cocookies.db \
+    IMAGES_DIR=/app/data/images
 EXPOSE 8080
 CMD ["/app/server"]

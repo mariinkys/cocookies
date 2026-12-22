@@ -27,7 +27,7 @@ pub struct Recipe {
     pub prep_time: Option<u32>,
     pub cook_time: Option<u32>,
     pub servings: u32,
-    pub image_url: Option<String>,
+    pub image: Option<String>,
     pub shared: bool,
     #[cfg_attr(feature = "ssr", sqlx(skip))]
     pub ingredients: Vec<Ingredient>,
@@ -119,7 +119,7 @@ pub struct RecipeCard {
     pub category: Option<String>,
     pub difficulty: Option<String>,
     pub total_time: u32,
-    pub image_url: Option<String>,
+    pub image: Option<String>,
     pub shared: bool,
 }
 
@@ -214,7 +214,6 @@ impl Recipe {
         trim_optional(&mut self.description);
         trim_optional(&mut self.category);
         trim_optional(&mut self.difficulty);
-        trim_optional(&mut self.image_url);
         for ingredient in &mut self.ingredients {
             trim(&mut ingredient.name);
             trim_optional(&mut ingredient.unit);
@@ -235,10 +234,6 @@ impl Recipe {
         ensure(
             (1..=1000).contains(&self.servings),
             AppError::InvalidServings,
-        )?;
-        ensure(
-            self.image_url.as_deref().is_none_or(is_image_url),
-            AppError::InvalidImageUrl,
         )?;
         ensure(!self.ingredients.is_empty(), AppError::MissingIngredients)?;
         ensure(!self.steps.is_empty(), AppError::MissingSteps)?;
@@ -269,11 +264,6 @@ impl Recipe {
             });
         ensure(numbers_valid, AppError::InvalidNumber)
     }
-}
-
-fn is_image_url(url: &str) -> bool {
-    let allowed = ["https://", "http://", "data:image/"];
-    fits(url, 4096) && allowed.iter().any(|prefix| url.starts_with(prefix))
 }
 
 pub fn validate_profile(name: &str, email: &str) -> Result<(), AppError> {
@@ -341,10 +331,6 @@ mod tests {
         assert_eq!(recipe.ingredients.len(), 1);
         assert_eq!(recipe.validate(), Ok(()));
 
-        recipe.image_url = Some("javascript:alert(1)".into());
-        assert_eq!(recipe.validate(), Err(AppError::InvalidImageUrl));
-
-        recipe.image_url = None;
         recipe.ingredients[0].quantity = Some(f64::NAN);
         assert_eq!(recipe.validate(), Err(AppError::InvalidNumber));
 

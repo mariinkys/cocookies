@@ -20,7 +20,7 @@ pub enum AppError {
     PasswordMismatch,
     InvalidTitle,
     InvalidServings,
-    InvalidImageUrl,
+    InvalidPhoto,
     InvalidNumber,
     MissingIngredients,
     MissingSteps,

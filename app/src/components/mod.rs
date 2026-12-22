@@ -3,3 +3,4 @@ pub mod dialog;
 pub mod form;
 pub mod icon;
 pub mod layout;
+pub mod photo;

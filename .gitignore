@@ -1,6 +1,7 @@
 /target/
 .env
 docker-compose.override.yml
+/images/
 *.db
 *.db-shm
 *.db-wal

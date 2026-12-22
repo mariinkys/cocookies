@@ -15,8 +15,8 @@ use axum::{
     http::{
         HeaderMap, HeaderName, HeaderValue, StatusCode,
         header::{
-            CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
-            STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+            CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+            REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
         },
     },
     middleware::{self, Next},
@@ -34,7 +34,7 @@ use tower_http::{
 };
 
 const MAX_BODY_BYTES: usize = 1024 * 1024;
-const MAX_IMPORT_BYTES: usize = 20 * 1024 * 1024;
+const MAX_UPLOAD_BYTES: usize = 21 * 1024 * 1024;
 
 pub fn router(state: AppState, options: LeptosOptions) -> Router {
     let context = {
@@ -47,6 +47,7 @@ pub fn router(state: AppState, options: LeptosOptions) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/recipes/{id}/pdf", get(download_pdf))
+        .route("/images/{name}", get(show_image))
         .with_state(state.clone());
     let pages = Router::new()
         .leptos_routes_with_context(&options, generate_route_list(App), context.clone(), {
@@ -96,7 +97,7 @@ fn set_content_security_policy() {
         "default-src 'self'; \
          script-src 'nonce-{nonce}' 'strict-dynamic' 'wasm-unsafe-eval'; \
          connect-src 'self'{live_reload}; \
-         img-src 'self' data: https: http:; \
+         img-src 'self' data: blob:; \
          object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     );
     if let Ok(policy) = HeaderValue::from_str(&policy) {
@@ -118,8 +119,12 @@ async fn load_session(State(state): State<AppState>, mut request: Request, next:
 }
 
 async fn limit_body(request: Request, next: Next) -> Response {
-    let max = if request.uri().path().starts_with("/api/import_recipe") {
-        MAX_IMPORT_BYTES
+    let path = request.uri().path();
+    let is_upload = ["/api/import_recipe", "/api/save_recipe"]
+        .iter()
+        .any(|upload| path.starts_with(upload));
+    let max = if is_upload {
+        MAX_UPLOAD_BYTES
     } else {
         MAX_BODY_BYTES
     };
@@ -157,12 +162,35 @@ async fn download_pdf(
     }
 }
 
-async fn recipe_pdf(state: &AppState, id: &str, headers: &HeaderMap) -> Result<Vec<u8>, AppError> {
-    let account = auth::current_account(state, headers).await?;
-    if account.is_none() && !state.config.guest_access {
-        return Err(AppError::Unauthorized);
+async fn show_image(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    match recipe_image(&state, &name, &headers).await {
+        Ok(image) => {
+            let headers = [
+                (CONTENT_TYPE, "image/jpeg"),
+                (CACHE_CONTROL, "private, max-age=31536000, immutable"),
+            ];
+            (headers, image).into_response()
+        }
+        Err(AppError::Internal) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
-    let user_id = account.map(|account| account.id);
+}
+
+async fn recipe_image(
+    state: &AppState,
+    name: &str,
+    headers: &HeaderMap,
+) -> Result<Vec<u8>, AppError> {
+    let user_id = auth::reader_id(state, headers).await?;
+    recipes::image(state, user_id.as_deref(), name).await
+}
+
+async fn recipe_pdf(state: &AppState, id: &str, headers: &HeaderMap) -> Result<Vec<u8>, AppError> {
+    let user_id = auth::reader_id(state, headers).await?;
     let details = recipes::get(&state.db, user_id.as_deref(), id).await?;
     pdf::render(state, details.recipe, lang_from_headers(headers)).await
 }

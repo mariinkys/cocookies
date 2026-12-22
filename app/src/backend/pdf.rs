@@ -1,4 +1,3 @@
-use base64::{Engine, engine::general_purpose::STANDARD};
 use krilla::{
     Data, Document,
     color::rgb,
@@ -16,7 +15,7 @@ use skrifa::{
     instance::{Location, Size as FontSize},
 };
 
-use super::{AppState, fetch};
+use super::{AppState, images};
 use crate::{
     error::AppError,
     i18n::{Lang, Texts},
@@ -24,7 +23,6 @@ use crate::{
 };
 
 const FONT: &[u8] = include_bytes!("../../assets/fonts/Gelasio.ttf");
-const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
 const WIDTH: f32 = 595.0;
 const HEIGHT: f32 = 842.0;
@@ -36,8 +34,8 @@ const BLUE: [u8; 3] = [29, 63, 174];
 const COCOA: [u8; 3] = [59, 29, 20];
 
 pub async fn render(state: &AppState, recipe: Recipe, lang: Lang) -> Result<Vec<u8>, AppError> {
-    let image = match &recipe.image_url {
-        Some(url) => load_image(state, url).await,
+    let image = match &recipe.image {
+        Some(name) => images::read(state, name).await,
         None => None,
     };
     let _slot = state
@@ -51,21 +49,8 @@ pub async fn render(state: &AppState, recipe: Recipe, lang: Lang) -> Result<Vec<
         .map_err(AppError::internal)
 }
 
-async fn load_image(state: &AppState, url: &str) -> Option<Vec<u8>> {
-    if let Some((_, data)) = url
-        .strip_prefix("data:")
-        .and_then(|url| url.split_once(";base64,"))
-    {
-        return STANDARD.decode(data).ok();
-    }
-    fetch::download(&state.http, url, MAX_IMAGE_BYTES)
-        .await
-        .inspect_err(|error| tracing::info!(%error, "recipe image left out of the PDF"))
-        .ok()
-}
-
 fn draw(recipe: &Recipe, image: Option<Vec<u8>>, lang: Lang) -> anyhow::Result<Vec<u8>> {
-    let image = image.and_then(decode_image);
+    let image = image.and_then(|jpeg| Image::from_jpeg(Data::from(jpeg), true).ok());
     let layout = Layout::new(recipe, lang.texts(), image.is_some())?;
 
     let mut document = Document::new();
@@ -90,19 +75,6 @@ fn draw(recipe: &Recipe, image: Option<Vec<u8>>, lang: Lang) -> anyhow::Result<V
         page.finish();
     }
     document.finish().map_err(|e| anyhow::anyhow!("{e:?}"))
-}
-
-fn decode_image(bytes: Vec<u8>) -> Option<Image> {
-    let kind = bytes.first_chunk::<4>().copied()?;
-    let data = Data::from(bytes);
-    match &kind {
-        [0xFF, 0xD8, 0xFF, _] => Image::from_jpeg(data, true),
-        b"\x89PNG" => Image::from_png(data, true),
-        b"GIF8" => Image::from_gif(data, true),
-        b"RIFF" => Image::from_webp(data, true),
-        _ => return None,
-    }
-    .ok()
 }
 
 fn draw_image(surface: &mut Surface, image: &Image) {

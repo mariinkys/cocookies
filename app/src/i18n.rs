@@ -135,7 +135,11 @@ texts! {
     description: "Descripción", "Description";
     difficulty: "Dificultad", "Difficulty";
     label_hint: "Elige una o escribe una nueva", "Pick one or type a new one";
-    image_url: "Enlace de la foto", "Photo link";
+    photo: "Foto", "Photo";
+    photo_hint: "JPG, PNG o WebP, hasta 20\u{a0}MB. Sin foto, la receta lleva su propia galleta.", "JPG, PNG or WebP, up to 20\u{a0}MB. Without a photo, the recipe gets its own cookie.";
+    choose_photo: "Elegir foto", "Choose photo";
+    change_photo: "Cambiar", "Change";
+    remove_photo: "Quitar", "Remove";
     prep_time: "Preparación", "Prep";
     cook_time: "Cocción", "Cooking";
     total_time: "Total", "Total";
@@ -232,9 +236,9 @@ impl Texts {
                 "Las raciones deben ser un número entre 1 y 1000.",
                 "Servings must be a number between 1 and 1000.",
             ),
-            AppError::InvalidImageUrl => (
-                "El enlace de la foto debe empezar por https:// o http://.",
-                "The photo link must start with https:// or http://.",
+            AppError::InvalidPhoto => (
+                "No se ha podido leer la foto. Prueba con otra JPG, PNG o WebP de hasta 20 MB.",
+                "The photo could not be read. Try another JPG, PNG or WebP of up to 20 MB.",
             ),
             AppError::InvalidNumber => (
                 "Revisa los números: hay alguno que no es válido.",

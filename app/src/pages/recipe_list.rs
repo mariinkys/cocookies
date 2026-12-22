@@ -9,9 +9,9 @@ use web_sys::{HtmlFormElement, wasm_bindgen::JsCast};
 use crate::{
     api::list_recipes,
     components::{
-        cookie::Cookie,
         icon::{CLOCK, Icon, LEVEL, PEOPLE},
         layout::use_session,
+        photo::Picture,
     },
     i18n::use_texts,
     models::{RecipeCard, RecipePage, RecipeQuery, Scope, Sort},
@@ -206,7 +206,7 @@ fn Card(recipe: RecipeCard, show_shared: bool) -> impl IntoView {
         <li>
             <A href=format!("/recipes/{}", recipe.id) attr:class="group block no-underline">
                 <div class="picture relative aspect-square">
-                    <Picture url=recipe.image_url title=recipe.title.clone() />
+                    <Picture image=recipe.image title=recipe.title.clone() />
                     {recipe
                         .category
                         .map(|category| view! { <span class="tag card-category">{category}</span> })}
@@ -246,17 +246,6 @@ fn Card(recipe: RecipeCard, show_shared: bool) -> impl IntoView {
                 </p>
             </A>
         </li>
-    }
-}
-
-#[component]
-pub fn Picture(url: Option<String>, title: String) -> impl IntoView {
-    match url {
-        Some(url) => view! {
-            <img src=url alt="" class="size-full object-cover" referrerpolicy="no-referrer" />
-        }
-        .into_any(),
-        None => view! { <Cookie title /> }.into_any(),
     }
 }
 

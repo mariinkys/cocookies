@@ -34,6 +34,10 @@ mod context {
         auth::current_account(&state(), &request().headers).await
     }
 
+    pub async fn reader_id() -> Result<Option<String>, AppError> {
+        auth::reader_id(&state(), &request().headers).await
+    }
+
     pub async fn require_account() -> Result<Account, AppError> {
         account().await?.ok_or(AppError::Unauthorized)
     }
@@ -129,15 +133,6 @@ pub async fn delete_account(password: String) -> Result<(), AppError> {
     Ok(())
 }
 
-#[cfg(feature = "ssr")]
-async fn reader_id() -> Result<Option<String>, AppError> {
-    let user_id = account().await?.map(|account| account.id);
-    if user_id.is_none() && !state().config.guest_access {
-        return Err(AppError::Unauthorized);
-    }
-    Ok(user_id)
-}
-
 #[server(input = Json)]
 pub async fn list_recipes(query: RecipeQuery) -> Result<RecipePage, AppError> {
     let user_id = reader_id().await?;
@@ -150,16 +145,38 @@ pub async fn get_recipe(id: String) -> Result<RecipeDetails, AppError> {
     recipes::get(&state().db, user_id.as_deref(), &id).await
 }
 
-#[server(input = Json)]
-pub async fn save_recipe(id: Option<String>, recipe: Recipe) -> Result<String, AppError> {
+#[server(input = MultipartFormData)]
+pub async fn save_recipe(data: MultipartData) -> Result<String, AppError> {
     let account = require_account().await?;
-    recipes::save(&state().db, &account.id, id, recipe).await
+    let state = state();
+
+    let mut form = data.into_inner().ok_or(AppError::Internal)?;
+    let (mut id, mut recipe, mut photo) = (None, None, None);
+    while let Some(field) = form
+        .next_field()
+        .await
+        .map_err(|_| AppError::InvalidPhoto)?
+    {
+        let name = field.name().unwrap_or_default().to_owned();
+        let content = field.bytes().await.map_err(|_| AppError::InvalidPhoto)?;
+        match name.as_str() {
+            "id" => id = Some(String::from_utf8_lossy(&content).into_owned()),
+            "recipe" => {
+                let content = serde_json::from_slice(&content);
+                recipe = Some(content.map_err(AppError::internal)?);
+            }
+            "photo" if !content.is_empty() => photo = Some(content.to_vec()),
+            _ => {}
+        }
+    }
+    let recipe = recipe.ok_or(AppError::Internal)?;
+    recipes::save(&state, &account.id, id, recipe, photo).await
 }
 
 #[server]
 pub async fn delete_recipe(id: String) -> Result<(), AppError> {
     let account = require_account().await?;
-    recipes::delete(&state().db, &account.id, &id).await
+    recipes::delete(&state(), &account.id, &id).await
 }
 
 #[server]

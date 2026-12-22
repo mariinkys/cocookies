@@ -2,6 +2,7 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod fetch;
+pub mod images;
 pub mod import;
 pub mod pdf;
 pub mod rate_limit;
@@ -23,11 +24,13 @@ pub struct AppState {
     pub ollama: reqwest::Client,
     pub login_limiter: Arc<RateLimiter>,
     pub import_slots: Arc<Semaphore>,
+    pub image_slots: Arc<Semaphore>,
     pub pdf_slots: Arc<Semaphore>,
 }
 
 impl AppState {
     pub async fn new(config: Config) -> anyhow::Result<Self> {
+        std::fs::create_dir_all(&config.images)?;
         Ok(Self {
             db: db::connect(&config.database).await?,
             http: fetch::public_client()?,
@@ -36,6 +39,7 @@ impl AppState {
                 .build()?,
             login_limiter: Arc::new(RateLimiter::new(config.login_attempts_per_minute)),
             import_slots: Arc::new(Semaphore::new(2)),
+            image_slots: Arc::new(Semaphore::new(1)),
             pdf_slots: Arc::new(Semaphore::new(2)),
             config: Arc::new(config),
         })

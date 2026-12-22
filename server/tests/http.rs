@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::{io::Cursor, path::PathBuf, time::Duration};
 
 use app::{
     api::{
@@ -32,6 +32,7 @@ impl Server {
         let folder = std::env::temp_dir().join(format!("cocookies-{}", uuid::Uuid::new_v4()));
         let mut config = Config {
             database: folder.join("test.db"),
+            images: folder.join("images"),
             cookie_secure: false,
             trust_proxy: true,
             guest_access: true,
@@ -93,10 +94,46 @@ impl Server {
     }
 
     async fn create(&self, title: &str, shared: bool, cookie: &str) -> String {
-        let body = json!({ "id": null, "recipe": recipe(title, shared) });
-        let (status, id) = self.json(SaveRecipe::PATH, body, cookie).await;
+        let (status, id) = self.save(None, recipe(title, shared), None, cookie).await;
         assert_eq!(status, StatusCode::OK, "{id}");
-        id.as_str().unwrap().to_owned()
+        id
+    }
+
+    async fn save(
+        &self,
+        id: Option<&str>,
+        recipe: Value,
+        photo: Option<&[u8]>,
+        cookie: &str,
+    ) -> (StatusCode, String) {
+        let part =
+            |name: &str| format!("--x\r\ncontent-disposition: form-data; name={name}\r\n\r\n");
+        let mut body = format!("{}{recipe}\r\n", part("recipe")).into_bytes();
+        if let Some(id) = id {
+            body.extend(format!("{}{id}\r\n", part("id")).bytes());
+        }
+        body.extend(part("photo").bytes());
+        body.extend(photo.unwrap_or_default());
+        body.extend(b"\r\n--x--\r\n");
+        let request = Request::post(SaveRecipe::PATH)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x");
+        let response = self.send(request.body(body.into()).unwrap()).await;
+        let status = response.status();
+        let reply = text(response).await;
+        (status, serde_json::from_str(&reply).unwrap_or_default())
+    }
+
+    async fn image_path(&self, id: &str, cookie: &str) -> Option<String> {
+        let page = text(self.get(&format!("/recipes/{id}"), cookie).await).await;
+        let start = page.find("/images/")?;
+        Some(page[start..].split('"').next()?.to_owned())
+    }
+
+    fn stored_images(&self) -> usize {
+        std::fs::read_dir(self.folder.join("images"))
+            .unwrap()
+            .count()
     }
 
     async fn login(&self, password: &str) -> Response<Body> {
@@ -190,18 +227,18 @@ async fn only_owners_change_recipes() {
     let ana = server.register("ana").await;
     let bob = server.register("bob").await;
     let id = server.create("Flan", true, &ana).await;
-    let update = json!({ "id": id, "recipe": recipe("Flan de coco", true) });
+    let update = recipe("Flan de coco", true);
 
-    let (_, error) = server.json(SaveRecipe::PATH, update.clone(), &bob).await;
+    let (_, error) = server.save(Some(&id), update.clone(), None, &bob).await;
     assert_eq!(error, "NotFound");
-    let (_, error) = server.json(SaveRecipe::PATH, update.clone(), "").await;
+    let (_, error) = server.save(Some(&id), update.clone(), None, "").await;
     assert_eq!(error, "Unauthorized");
     let response = server
         .form(DeleteRecipe::PATH, &format!("id={id}"), &bob)
         .await;
     assert_eq!(text(response).await, "\"NotFound\"");
 
-    let (status, _) = server.json(SaveRecipe::PATH, update, &ana).await;
+    let (status, _) = server.save(Some(&id), update, None, &ana).await;
     assert_eq!(status, StatusCode::OK);
     let page = text(server.get(&format!("/recipes/{id}"), &bob).await).await;
     assert!(page.contains("Flan de coco"));
@@ -218,15 +255,86 @@ async fn invalid_recipes_are_rejected() {
     let server = Server::start(|_| {}).await;
     let ana = server.register("ana").await;
     let mut recipe = recipe("Flan", false);
-    recipe["image_url"] = "javascript:alert(1)".into();
+    recipe["servings"] = 0.into();
+    let (_, error) = server.save(None, recipe, None, &ana).await;
+    assert_eq!(error, "InvalidServings");
+}
+
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut png = Cursor::new(Vec::new());
+    image::RgbImage::new(width, height)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    png.into_inner()
+}
+
+#[tokio::test]
+async fn photos_follow_their_recipe() {
+    let server = Server::start(|_| {}).await;
+    let ana = server.register("ana").await;
+    let bob = server.register("bob").await;
+
     let (_, error) = server
-        .json(
-            SaveRecipe::PATH,
-            json!({ "id": null, "recipe": recipe }),
-            &ana,
-        )
+        .save(None, recipe("Flan", false), Some(b"<svg/>"), &ana)
         .await;
-    assert_eq!(error, "InvalidImageUrl");
+    assert_eq!(
+        (error.as_str(), server.stored_images()),
+        ("InvalidPhoto", 0)
+    );
+
+    let (_, id) = server
+        .save(None, recipe("Flan", false), Some(&png(1600, 800)), &ana)
+        .await;
+    let path = server.image_path(&id, &ana).await.unwrap();
+    let response = server.get(&path, &ana).await;
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+    let jpeg = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(image::load_from_memory(&jpeg).unwrap().width(), 1200);
+    for visitor in [bob.as_str(), ""] {
+        let response = server.get(&path, visitor).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    let response = server.get("/images/..%2Ftest.db", &ana).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    let mut update = recipe("Flan", true);
+    update["image"] = "anything".into();
+    let (_, error) = server
+        .save(Some(&id), update.clone(), Some(&png(10, 10)), &bob)
+        .await;
+    assert_eq!((error.as_str(), server.stored_images()), ("NotFound", 1));
+    server.save(Some(&id), update.clone(), None, &ana).await;
+    assert_eq!(server.image_path(&id, "").await, Some(path.clone()));
+    assert_eq!(server.get(&path, "").await.status(), StatusCode::OK);
+
+    server
+        .save(Some(&id), update, Some(&png(10, 10)), &ana)
+        .await;
+    assert_ne!(server.image_path(&id, &ana).await, Some(path));
+    assert_eq!(server.stored_images(), 1);
+
+    server
+        .save(Some(&id), recipe("Flan", true), None, &ana)
+        .await;
+    assert_eq!(server.image_path(&id, &ana).await, None);
+    assert_eq!(server.stored_images(), 0);
+
+    for _ in 0..2 {
+        server
+            .save(None, recipe("Flan", true), Some(&png(10, 10)), &ana)
+            .await;
+    }
+    let (_, id) = server
+        .save(None, recipe("Flan", true), Some(&png(10, 10)), &ana)
+        .await;
+    server
+        .form(DeleteRecipe::PATH, &format!("id={id}"), &ana)
+        .await;
+    assert_eq!(server.stored_images(), 2);
+    server
+        .form(DeleteAccount::PATH, "password=password1", &ana)
+        .await;
+    assert_eq!(server.stored_images(), 0);
 }
 
 #[tokio::test]

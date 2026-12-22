@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use app::backend::{AppState, config::Config};
+use app::backend::{AppState, config::Config, images};
 use leptos::prelude::get_configuration;
 use tokio::{net::TcpListener, signal};
 use tracing_subscriber::EnvFilter;
@@ -13,6 +13,7 @@ async fn main() -> anyhow::Result<()> {
     let options = get_configuration(None)?.leptos_options;
     let address = options.site_addr;
     let state = AppState::new(Config::from_env()?).await?;
+    tokio::spawn(images::import_links(state.clone()));
     let router = server::router(state, options);
 
     let listener = TcpListener::bind(address).await?;

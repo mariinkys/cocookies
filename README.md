@@ -14,6 +14,7 @@
 - Multiple users, who can share recipes with each other
 - Guest access: read shared recipes without an account
 - Ingredient quantities that adapt to the number of servings
+- Photos, compressed when they are uploaded
 - Nutrition facts
 - PDF download
 - AI import from photos, PDFs and websites, with your own [Ollama](https://ollama.com)
@@ -37,10 +38,14 @@ The app is served on port 8080. Create your account and, if nobody else needs on
 | `OLLAMA_URL` | | Address of your Ollama, 0.5 or later. The AI import is hidden without it |
 | `OLLAMA_MODEL` | `gemma3:4b` | Must accept images to import photos |
 | `DB_URL` | `cocookies.db` | Path of the SQLite file |
+| `IMAGES_DIR` | `images` | Folder of the photos |
+
+The Docker image keeps the database and the photos in `/app/data`, so that volume is all you need to
+back up.
 
 Behind a reverse proxy, forward the original `Host` header including the port (in nginx,
-`proxy_set_header Host $http_host;`), or sign-in requests may be rejected. Allow bodies of 20 MB and
-responses of up to 5 minutes for the AI import.
+`proxy_set_header Host $http_host;`), or sign-in requests may be rejected. Allow bodies of 21 MB for
+the photos, and responses of up to 5 minutes for the AI import.
 
 ### Upgrading from 0.x
 

@@ -7,10 +7,11 @@ use crate::{
     components::{
         dialog::{DeleteDialog, DeleteDialogButtons},
         form::{ErrorMessage, action_error, go_to},
+        photo::Picture,
     },
     i18n::use_texts,
     models::{Ingredient, Nutrition, RecipeDetails, Step, format_number},
-    pages::{not_found::NotFound, recipe_list::Picture},
+    pages::not_found::NotFound,
 };
 
 #[component]
@@ -51,7 +52,7 @@ fn Details(details: RecipeDetails) -> impl IntoView {
         <article>
             <header class="grid items-center gap-8 md:grid-cols-[2fr_3fr] lg:gap-12">
                 <div class="picture aspect-square">
-                    <Picture url=recipe.image_url title=recipe.title.clone() />
+                    <Picture image=recipe.image title=recipe.title.clone() />
                 </div>
                 <div class="space-y-5">
                     <h1 class="page-title">{recipe.title}</h1>

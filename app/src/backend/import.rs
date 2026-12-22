@@ -121,7 +121,7 @@ pub async fn extract(
     })?;
     recipe.normalize();
     recipe.servings = recipe.servings.max(1);
-    recipe.image_url = None;
+    recipe.image = None;
     recipe.shared = false;
     Ok(recipe)
 }

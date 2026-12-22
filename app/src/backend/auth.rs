@@ -9,7 +9,7 @@ use http::{HeaderMap, HeaderValue, header, request::Parts};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, SqlitePool};
 
-use super::AppState;
+use super::{AppState, images};
 use crate::{
     error::AppError,
     models::{User, validate_password, validate_profile},
@@ -155,10 +155,18 @@ pub async fn delete_account(
     password: String,
 ) -> Result<(), AppError> {
     confirm_password(&account, password).await?;
+    let images: Vec<String> =
+        sqlx::query_scalar("SELECT image FROM recipes WHERE user_id = ? AND image IS NOT NULL")
+            .bind(&account.id)
+            .fetch_all(&state.db)
+            .await?;
     sqlx::query("DELETE FROM users WHERE id = ?")
         .bind(&account.id)
         .execute(&state.db)
         .await?;
+    for name in images {
+        images::remove(state, &name).await;
+    }
     Ok(())
 }
 
@@ -198,6 +206,17 @@ pub async fn logout(state: &AppState, headers: &HeaderMap) -> Result<(), AppErro
             .await?;
     }
     Ok(())
+}
+
+/// Fails when visitors without an account cannot read recipes.
+pub async fn reader_id(state: &AppState, headers: &HeaderMap) -> Result<Option<String>, AppError> {
+    let user_id = current_account(state, headers)
+        .await?
+        .map(|account| account.id);
+    if user_id.is_none() && !state.config.guest_access {
+        return Err(AppError::Unauthorized);
+    }
+    Ok(user_id)
 }
 
 pub async fn current_account(

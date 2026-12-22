@@ -1,5 +1,6 @@
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
+use super::{AppState, images};
 use crate::{
     error::AppError,
     models::{Labels, Recipe, RecipeCard, RecipeDetails, RecipePage, RecipeQuery, Scope, Sort},
@@ -19,7 +20,7 @@ pub async fn list(
     let mut select = QueryBuilder::new(
         "SELECT r.id, r.title, c.name AS category, d.name AS difficulty,
                 COALESCE(r.prep_time, 0) + COALESCE(r.cook_time, 0) AS total_time,
-                r.image_url, r.shared",
+                r.image, r.shared",
     );
     push_filters(&mut select, user_id, query);
     select
@@ -102,7 +103,7 @@ pub async fn get(
 
     let mut recipe: Recipe = sqlx::query_as(
         "SELECT r.title, r.description, c.name AS category, d.name AS difficulty,
-                r.prep_time, r.cook_time, r.servings, r.image_url, r.shared
+                r.prep_time, r.cook_time, r.servings, r.image, r.shared
          FROM recipes r
          LEFT JOIN categories c ON c.id = r.category_id
          LEFT JOIN difficulties d ON d.id = r.difficulty_id
@@ -145,14 +146,38 @@ pub async fn get(
 }
 
 pub async fn save(
-    db: &SqlitePool,
+    state: &AppState,
     user_id: &str,
     id: Option<String>,
     mut recipe: Recipe,
+    photo: Option<Vec<u8>>,
 ) -> Result<String, AppError> {
     recipe.normalize();
     recipe.validate()?;
 
+    let new_image = match photo {
+        Some(photo) => Some(images::store(state, photo).await?),
+        None => None,
+    };
+    let saved = write(&state.db, user_id, id, &recipe, new_image.clone()).await;
+    let unused_image = match &saved {
+        Ok((_, replaced)) => replaced.clone(),
+        Err(_) => new_image,
+    };
+    if let Some(name) = unused_image {
+        images::remove(state, &name).await;
+    }
+    saved.map(|(id, _)| id)
+}
+
+/// Returns the id of the recipe and the image it no longer uses.
+async fn write(
+    db: &SqlitePool,
+    user_id: &str,
+    id: Option<String>,
+    recipe: &Recipe,
+    new_image: Option<String>,
+) -> Result<(String, Option<String>), AppError> {
     let mut tx = db.begin().await?;
     let id = match id {
         Some(id) => id,
@@ -167,11 +192,23 @@ pub async fn save(
         }
     };
 
+    let current_image: Option<String> =
+        sqlx::query_scalar("SELECT image FROM recipes WHERE id = ? AND user_id = ?")
+            .bind(&id)
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    let kept_image = current_image.clone().filter(|_| recipe.image.is_some());
+    let has_new_image = new_image.is_some();
+    let image = new_image.or(kept_image);
+
     let category_id = label_id(&mut tx, Label::Category, user_id, &recipe.category).await?;
     let difficulty_id = label_id(&mut tx, Label::Difficulty, user_id, &recipe.difficulty).await?;
-    let updated = sqlx::query(
+    sqlx::query(
         "UPDATE recipes SET category_id = ?, difficulty_id = ?, title = ?, description = ?,
-                prep_time = ?, cook_time = ?, servings = ?, image_url = ?, shared = ?,
+                prep_time = ?, cook_time = ?, servings = ?, shared = ?, image = ?,
+                image_url = CASE WHEN ? THEN NULL ELSE image_url END,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE id = ? AND user_id = ?",
     )
@@ -182,19 +219,18 @@ pub async fn save(
     .bind(recipe.prep_time)
     .bind(recipe.cook_time)
     .bind(recipe.servings)
-    .bind(&recipe.image_url)
     .bind(recipe.shared)
+    .bind(&image)
+    .bind(has_new_image)
     .bind(&id)
     .bind(user_id)
     .execute(&mut *tx)
     .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::NotFound);
-    }
 
-    replace_contents(&mut tx, &id, &recipe).await?;
+    replace_contents(&mut tx, &id, recipe).await?;
     tx.commit().await?;
-    Ok(id)
+    let replaced = current_image.filter(|name| Some(name) != image.as_ref());
+    Ok((id, replaced))
 }
 
 async fn replace_contents(
@@ -261,16 +297,36 @@ async fn replace_contents(
     Ok(())
 }
 
-pub async fn delete(db: &SqlitePool, user_id: &str, id: &str) -> Result<(), AppError> {
-    let deleted = sqlx::query("DELETE FROM recipes WHERE id = ? AND user_id = ?")
-        .bind(id)
-        .bind(user_id)
-        .execute(db)
-        .await?;
-    if deleted.rows_affected() == 0 {
-        return Err(AppError::NotFound);
+pub async fn delete(state: &AppState, user_id: &str, id: &str) -> Result<(), AppError> {
+    let image: Option<String> =
+        sqlx::query_scalar("DELETE FROM recipes WHERE id = ? AND user_id = ? RETURNING image")
+            .bind(id)
+            .bind(user_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    if let Some(name) = image {
+        images::remove(state, &name).await;
     }
     Ok(())
+}
+
+pub async fn image(
+    state: &AppState,
+    user_id: Option<&str>,
+    name: &str,
+) -> Result<Vec<u8>, AppError> {
+    let visible: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM recipes WHERE image = ? AND (shared = 1 OR user_id = ?))",
+    )
+    .bind(name)
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await?;
+    if !visible {
+        return Err(AppError::NotFound);
+    }
+    images::read(state, name).await.ok_or(AppError::NotFound)
 }
 
 pub async fn labels(db: &SqlitePool, user_id: &str) -> Result<Labels, AppError> {

@@ -3,19 +3,22 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use leptos_meta::Title;
 use leptos_router::{components::A, hooks::use_params_map};
-use web_sys::FormData;
+use web_sys::{File, FormData, HtmlFormElement, wasm_bindgen::JsCast};
 
 use crate::{
     api::{get_recipe, import_recipe, list_labels, save_recipe},
     components::{
-        form::{ErrorMessage, Field, action_error, go_to},
+        form::{ErrorMessage, Field, go_to},
         layout::use_session,
+        photo::PhotoField,
     },
     error::AppError,
     i18n::use_texts,
     models::{Ingredient, Labels, Nutrition, Recipe, Step, format_number, parse_number},
     pages::not_found::NotFound,
 };
+
+const MAX_PHOTO_BYTES: f64 = 20.0 * 1024.0 * 1024.0;
 
 #[component]
 pub fn NewRecipePage() -> impl IntoView {
@@ -277,7 +280,7 @@ struct Fields {
     prep_time: RwSignal<String>,
     cook_time: RwSignal<String>,
     servings: RwSignal<String>,
-    image_url: RwSignal<String>,
+    image: RwSignal<Option<String>>,
     shared: RwSignal<bool>,
     ingredients: RwSignal<Vec<IngredientRow>>,
     steps: RwSignal<Vec<StepRow>>,
@@ -294,7 +297,7 @@ impl From<Recipe> for Fields {
             prep_time: minutes_signal(recipe.prep_time),
             cook_time: minutes_signal(recipe.cook_time),
             servings: RwSignal::new(recipe.servings.to_string()),
-            image_url: text_signal(recipe.image_url),
+            image: RwSignal::new(recipe.image),
             shared: RwSignal::new(recipe.shared),
             ingredients: RwSignal::new(recipe.ingredients.into_iter().map(Into::into).collect()),
             steps: RwSignal::new(recipe.steps.into_iter().map(Into::into).collect()),
@@ -315,7 +318,7 @@ impl Fields {
             prep_time: optional_minutes(self.prep_time)?,
             cook_time: optional_minutes(self.cook_time)?,
             servings: optional_minutes(self.servings)?.unwrap_or_default(),
-            image_url: Some(self.image_url.get_untracked()),
+            image: self.image.get_untracked(),
             shared: self.shared.get_untracked(),
             ingredients: ingredients
                 .map(IngredientRow::read)
@@ -329,6 +332,24 @@ impl Fields {
     }
 }
 
+fn form_data(
+    form: &HtmlFormElement,
+    id: Option<&str>,
+    fields: Fields,
+) -> Result<FormData, AppError> {
+    let recipe = serde_json::to_string(&fields.read()?).map_err(|_| AppError::Internal)?;
+    let form = FormData::new_with_form(form).map_err(|_| AppError::Internal)?;
+    let photo: Option<File> = form.get("photo").dyn_into().ok();
+    if photo.is_some_and(|photo| photo.size() > MAX_PHOTO_BYTES) {
+        return Err(AppError::InvalidPhoto);
+    }
+    let _ = form.append_with_str("recipe", &recipe);
+    if let Some(id) = id {
+        let _ = form.append_with_str("id", id);
+    }
+    Ok(form)
+}
+
 #[component]
 fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
     let t = use_texts();
@@ -338,7 +359,7 @@ fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
         .as_ref()
         .map_or("/".to_owned(), |id| format!("/recipes/{id}"));
 
-    let save = Action::new(move |recipe: &Recipe| save_recipe(id.clone(), recipe.clone()));
+    let save = Action::new_local(|form: &FormData| save_recipe(form.clone().into()));
     Effect::new(move || {
         if let Some(Ok(id)) = save.value().get() {
             go_to(&format!("/recipes/{id}"));
@@ -346,16 +367,18 @@ fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
     });
     let submit = move |ev: SubmitEvent| {
         ev.prevent_default();
-        match fields.read() {
-            Ok(recipe) => {
+        match form_data(&event_target(&ev), id.as_deref(), fields) {
+            Ok(form) => {
                 form_error.set(None);
-                save.dispatch(recipe);
+                save.dispatch_local(form);
             }
             Err(error) => form_error.set(Some(error)),
         }
     };
-    let save_error = action_error(save);
-    let error = Signal::derive(move || form_error.get().or_else(|| save_error.get()));
+    let error = Signal::derive(move || {
+        let save_error = || save.value().get().and_then(Result::err);
+        form_error.get().or_else(save_error)
+    });
 
     view! {
         <form class="space-y-8" on:submit=submit novalidate>
@@ -404,6 +427,9 @@ fn BasicFields(fields: Fields) -> impl IntoView {
     view! {
         <section class="panel grid gap-5 sm:grid-cols-6">
             <div class="sm:col-span-6">
+                <PhotoField image=fields.image title=fields.title />
+            </div>
+            <div class="sm:col-span-6">
                 <Field label=t.title>
                     <input class="input text-lg font-bold" bind:value=fields.title />
                 </Field>
@@ -436,16 +462,6 @@ fn BasicFields(fields: Fields) -> impl IntoView {
             <div class="sm:col-span-3">
                 <Field label=t.difficulty hint=t.label_hint>
                     <input class="input" list="difficulties" bind:value=fields.difficulty />
-                </Field>
-            </div>
-            <div class="sm:col-span-6">
-                <Field label=t.image_url>
-                    <input
-                        class="input"
-                        type="url"
-                        placeholder="https://"
-                        bind:value=fields.image_url
-                    />
                 </Field>
             </div>
             {move || {

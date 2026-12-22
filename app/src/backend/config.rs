@@ -3,6 +3,7 @@ use std::{env, path::PathBuf};
 #[derive(Debug, Clone)]
 pub struct Config {
     pub database: PathBuf,
+    pub images: PathBuf,
     pub cookie_secure: bool,
     pub trust_proxy: bool,
     pub guest_access: bool,
@@ -16,6 +17,7 @@ impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         Ok(Self {
             database: database_path(&var("DB_URL", "cocookies.db")),
+            images: var("IMAGES_DIR", "images").into(),
             cookie_secure: flag("COOKIE_SECURE", false)?,
             trust_proxy: flag("TRUST_PROXY", false)?,
             guest_access: flag("GUEST_ACCESS", true)?,

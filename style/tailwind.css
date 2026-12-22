@@ -147,6 +147,10 @@
     @apply bg-berry text-paper hover:brightness-110;
   }
 
+  .photo-button:has(:focus-visible) {
+    @apply outline-3 outline-offset-2 outline-blue;
+  }
+
   .button-delete {
     @apply gap-2 border-line px-4 text-berry hover:border-berry;
   }
