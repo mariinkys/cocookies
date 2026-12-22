@@ -11,6 +11,7 @@ use web_sys::{File, FormData, HtmlFormElement, wasm_bindgen::JsCast};
 use crate::{
     api::{get_recipe, import_recipe, list_labels, save_recipe},
     components::{
+        combobox::Combobox,
         form::Field,
         layout::use_session,
         photo::PhotoField,
@@ -407,12 +408,6 @@ fn BasicFields(fields: Fields) -> impl IntoView {
             }
         });
     });
-    let options = |names: Vec<String>| {
-        names
-            .into_iter()
-            .map(|name| view! { <option value=name /> })
-            .collect_view()
-    };
 
     view! {
         <section class="panel grid gap-5 sm:grid-cols-6">
@@ -445,22 +440,21 @@ fn BasicFields(fields: Fields) -> impl IntoView {
                 </Field>
             </div>
             <div class="sm:col-span-3">
-                <Field label=t.category hint=t.label_hint>
-                    <input class="input" list="categories" bind:value=fields.category />
-                </Field>
+                <Combobox
+                    id="category"
+                    label=t.category
+                    value=fields.category
+                    options=Signal::derive(move || labels.get().categories)
+                />
             </div>
             <div class="sm:col-span-3">
-                <Field label=t.difficulty hint=t.label_hint>
-                    <input class="input" list="difficulties" bind:value=fields.difficulty />
-                </Field>
+                <Combobox
+                    id="difficulty"
+                    label=t.difficulty
+                    value=fields.difficulty
+                    options=Signal::derive(move || labels.get().difficulties)
+                />
             </div>
-            {move || {
-                let labels = labels.get();
-                view! {
-                    <datalist id="categories">{options(labels.categories)}</datalist>
-                    <datalist id="difficulties">{options(labels.difficulties)}</datalist>
-                }
-            }}
         </section>
     }
 }

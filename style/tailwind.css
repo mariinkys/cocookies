@@ -175,11 +175,28 @@
     @apply w-full rounded-xl border-2 border-line bg-paper px-3.5 py-2 text-ink placeholder:text-muted focus:border-blue focus:outline-none;
   }
 
-  select.input {
-    @apply cursor-pointer appearance-none bg-no-repeat pr-8;
+  select.input,
+  .has-options .input {
+    @apply appearance-none bg-no-repeat pr-8;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236d82cf' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
     background-position: right 0.7rem center;
     background-size: 0.875rem;
+  }
+
+  .combobox {
+    @apply relative;
+  }
+
+  .options {
+    @apply absolute inset-x-0 top-full z-5 mt-1 hidden max-h-60 overflow-y-auto rounded-xl border-2 border-line bg-paper p-1 shadow-xl;
+  }
+
+  .combobox:focus-within .options:not(:empty) {
+    @apply block;
+  }
+
+  .options button {
+    @apply w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-tray focus-visible:bg-tray;
   }
 
   .tag {

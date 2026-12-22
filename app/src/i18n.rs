@@ -137,6 +137,7 @@ texts! {
     title: "Título", "Title";
     description: "Descripción", "Description";
     difficulty: "Dificultad", "Difficulty";
+    first_label_hint: "Escríbela y la próxima vez podrás elegirla", "Type it and you can pick it next time";
     label_hint: "Elige una o escribe una nueva", "Pick one or type a new one";
     photo: "Foto", "Photo";
     photo_hint: "JPG, PNG o WebP, hasta 20\u{a0}MB. Sin foto, la receta lleva su propia galleta.", "JPG, PNG or WebP, up to 20\u{a0}MB. Without a photo, the recipe gets its own cookie.";
