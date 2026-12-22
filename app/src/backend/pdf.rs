@@ -19,7 +19,7 @@ use super::{AppState, images};
 use crate::{
     error::AppError,
     i18n::{Lang, Texts},
-    models::{Recipe, format_number},
+    models::{Ingredient, Recipe, format_number},
 };
 
 const FONT: &[u8] = include_bytes!("../../assets/fonts/Gelasio.ttf");
@@ -29,6 +29,9 @@ const HEIGHT: f32 = 842.0;
 const MARGIN: f32 = 56.0;
 const CONTENT_WIDTH: f32 = WIDTH - 2.0 * MARGIN;
 const IMAGE_HEIGHT: f32 = 210.0;
+const LINE_HEIGHT: f32 = 1.5;
+const COLUMN_WIDTH: f32 = 90.0;
+const COLUMN_GAP: f32 = 12.0;
 
 const BLUE: [u8; 3] = [29, 63, 174];
 const COCOA: [u8; 3] = [59, 29, 20];
@@ -139,6 +142,23 @@ struct Style {
     color: [u8; 3],
 }
 
+impl Style {
+    fn width(&self, text: &str) -> anyhow::Result<f32> {
+        let glyphs = self.face.glyphs(text)?;
+        Ok(glyphs.iter().map(|glyph| glyph.x_advance).sum::<f32>() * self.size)
+    }
+
+    fn lines(&self, text: &str, max_width: f32) -> anyhow::Result<Vec<String>> {
+        let mut lines = Vec::new();
+        for paragraph in text.lines() {
+            let glyphs = self.face.glyphs(paragraph)?;
+            let wrapped = wrap(paragraph, &glyphs, max_width / self.size);
+            lines.extend(wrapped.into_iter().map(str::to_owned));
+        }
+        Ok(lines)
+    }
+}
+
 struct Line {
     x: f32,
     y: f32,
@@ -194,24 +214,26 @@ impl Layout {
         if has_image {
             layout.y += IMAGE_HEIGHT + 20.0;
         }
-        layout.text(&recipe.title, &title, 0.0)?;
+        layout.text(&recipe.title, &title)?;
         if let Some(description) = &recipe.description {
-            layout.text(description, &body, 0.0)?;
+            layout.text(description, &body)?;
         }
         layout.space(4.0);
-        layout.text(&summary(recipe, t), &strong, 0.0)?;
+        layout.text(&summary(recipe, t), &strong)?;
 
         layout.heading(t.ingredients, &heading)?;
-        for ingredient in &recipe.ingredients {
-            let quantity = ingredient.quantity.map(format_number);
-            let amount = [quantity, ingredient.unit.clone()];
-            let amount: Vec<String> = amount.into_iter().flatten().collect();
+        let amounts: Vec<String> = recipe.ingredients.iter().map(amount).collect();
+        let mut column = COLUMN_WIDTH;
+        for amount in &amounts {
+            column = column.max(strong.width(amount)? + COLUMN_GAP);
+        }
+        let column = column.min(CONTENT_WIDTH / 3.0);
+        for (ingredient, amount) in recipe.ingredients.iter().zip(&amounts) {
             let mut text = ingredient.name.clone();
             if let Some(notes) = &ingredient.notes {
                 text.push_str(&format!(" ({notes})"));
             }
-            layout.label(&amount.join(" "), &strong)?;
-            layout.text(&text, &body, 90.0)?;
+            layout.row((amount, &strong), (&text, &body), column)?;
         }
 
         layout.heading(t.steps, &heading)?;
@@ -220,8 +242,8 @@ impl Layout {
             if let Some(duration) = step.duration {
                 text.push_str(&format!(" ({duration} min)"));
             }
-            layout.label(&format!("{}.", number + 1), &strong)?;
-            layout.text(&text, &body, 24.0)?;
+            let number = format!("{}.", number + 1);
+            layout.row((&number, &strong), (&text, &body), 36.0)?;
             layout.space(5.0);
         }
 
@@ -234,8 +256,8 @@ impl Layout {
             layout.heading(&title, &heading)?;
             for (label, value) in t.nutrients.iter().zip(nutrition.nutrients()) {
                 if let Some(value) = value {
-                    layout.label(&format_number(value), &strong)?;
-                    layout.text(label, &body, 90.0)?;
+                    let value = format_number(value);
+                    layout.row((&value, &strong), (label, &body), COLUMN_WIDTH)?;
                 }
             }
         }
@@ -256,25 +278,38 @@ impl Layout {
     fn heading(&mut self, text: &str, style: &Style) -> anyhow::Result<()> {
         self.space(16.0);
         self.reserve(70.0);
-        self.text(text, style, 0.0)?;
+        self.text(text, style)?;
         self.space(4.0);
         Ok(())
     }
 
-    /// Writes in the left column without moving down.
-    fn label(&mut self, text: &str, style: &Style) -> anyhow::Result<()> {
-        self.reserve(style.size * 1.5);
-        self.push_line(text, style, 0.0)
+    fn text(&mut self, text: &str, style: &Style) -> anyhow::Result<()> {
+        for line in style.lines(text, CONTENT_WIDTH)? {
+            self.reserve(style.size * LINE_HEIGHT);
+            self.push_line(&line, style, 0.0)?;
+            self.space(style.size * LINE_HEIGHT);
+        }
+        Ok(())
     }
 
-    fn text(&mut self, text: &str, style: &Style, indent: f32) -> anyhow::Result<()> {
-        for paragraph in text.lines() {
-            let glyphs = style.face.glyphs(paragraph)?;
-            for line in wrap(paragraph, &glyphs, (CONTENT_WIDTH - indent) / style.size) {
-                self.reserve(style.size * 1.5);
-                self.push_line(line, style, indent)?;
-                self.y += style.size * 1.5;
+    /// Two texts side by side. The second one starts at `column`.
+    fn row(
+        &mut self,
+        (label, label_style): (&str, &Style),
+        (text, style): (&str, &Style),
+        column: f32,
+    ) -> anyhow::Result<()> {
+        let labels = label_style.lines(label, column - COLUMN_GAP)?;
+        let texts = style.lines(text, CONTENT_WIDTH - column)?;
+        for number in 0..labels.len().max(texts.len()) {
+            self.reserve(style.size * LINE_HEIGHT);
+            if let Some(line) = labels.get(number) {
+                self.push_line(line, label_style, 0.0)?;
             }
+            if let Some(line) = texts.get(number) {
+                self.push_line(line, style, column)?;
+            }
+            self.space(style.size * LINE_HEIGHT);
         }
         Ok(())
     }
@@ -294,6 +329,12 @@ impl Layout {
         }
         Ok(())
     }
+}
+
+fn amount(ingredient: &Ingredient) -> String {
+    let quantity = ingredient.quantity.map(format_number);
+    let amount = [quantity, ingredient.unit.clone()];
+    amount.into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
 fn summary(recipe: &Recipe, t: &Texts) -> String {
@@ -342,7 +383,7 @@ fn wrap<'a>(text: &'a str, glyphs: &[KrillaGlyph], max_width: f32) -> Vec<&'a st
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{Ingredient, Nutrition, Step};
+    use crate::models::{Nutrition, Step};
 
     #[test]
     fn wraps_text() -> anyhow::Result<()> {
@@ -362,6 +403,45 @@ mod tests {
 
         let word = "supercalifragilístico".repeat(3);
         assert_eq!(wrapped(&word)?.concat(), word);
+        Ok(())
+    }
+
+    #[test]
+    fn amounts_do_not_overlap_names() -> anyhow::Result<()> {
+        let units = [
+            "g",
+            "cucharadita",
+            "cucharadas soperas bien colmadas y prensadas",
+        ];
+        let recipe = Recipe {
+            ingredients: units
+                .map(|unit| Ingredient {
+                    name: "Levadura".into(),
+                    quantity: Some(0.5),
+                    unit: Some(unit.into()),
+                    notes: None,
+                })
+                .into(),
+            ..Default::default()
+        };
+        let layout = Layout::new(&recipe, Lang::Es.texts(), false)?;
+        let lines = &layout.pages[0];
+        let names: Vec<&Line> = lines
+            .iter()
+            .filter(|line| line.text == "Levadura")
+            .collect();
+        assert_eq!(names.len(), 3);
+        for amount in lines
+            .iter()
+            .filter(|line| line.x < names[0].x && line.y >= names[0].y)
+        {
+            let width: f32 = amount.glyphs.iter().map(|glyph| glyph.x_advance).sum();
+            assert!(
+                amount.x + width * amount.size < names[0].x,
+                "{}",
+                amount.text
+            );
+        }
         Ok(())
     }
 
