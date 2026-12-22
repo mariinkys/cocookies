@@ -2,13 +2,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use leptos_meta::Title;
-use leptos_router::{components::A, hooks::use_params_map};
+use leptos_router::{
+    components::A,
+    hooks::{use_navigate, use_params_map},
+};
 use web_sys::{File, FormData, HtmlFormElement, wasm_bindgen::JsCast};
 
 use crate::{
     api::{get_recipe, import_recipe, list_labels, save_recipe},
     components::{
-        form::{Field, go_to},
+        form::Field,
         layout::use_session,
         photo::PhotoField,
         toast::{on_finish, use_toaster},
@@ -350,9 +353,13 @@ fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
         .map_or("/".to_owned(), |id| format!("/recipes/{id}"));
 
     let save = Action::new_local(|form: &FormData| save_recipe(form.clone().into()));
+    let navigate = use_navigate();
     on_finish(
         move || save.value().get(),
-        |id| go_to(&format!("/recipes/{id}")),
+        move |id| {
+            toaster.success(t.recipe_saved);
+            navigate(&format!("/recipes/{id}"), Default::default());
+        },
     );
     let submit = move |ev: SubmitEvent| {
         ev.prevent_default();

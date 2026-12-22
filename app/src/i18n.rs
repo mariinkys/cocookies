@@ -166,6 +166,8 @@ texts! {
     portion: "Valores por", "Values per";
     per: "Por", "Per";
     whole_recipe: "Todas las raciones", "All servings";
+    recipe_saved: "Receta guardada", "Recipe saved";
+    recipe_deleted: "Receta eliminada", "Recipe deleted";
     save_recipe: "Guardar receta", "Save recipe";
     close: "Cerrar", "Close";
     cancel: "Cancelar", "Cancel";

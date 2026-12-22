@@ -1,14 +1,16 @@
 use leptos::{form::ActionForm, prelude::*};
 use leptos_meta::Title;
-use leptos_router::{components::A, hooks::use_params_map};
+use leptos_router::{
+    components::A,
+    hooks::{use_navigate, use_params_map},
+};
 
 use crate::{
     api::{DeleteRecipe, get_recipe},
     components::{
         dialog::{DeleteDialog, DeleteDialogButtons},
-        form::go_to,
         photo::Picture,
-        toast::on_finish,
+        toast::{on_finish, use_toaster},
     },
     i18n::use_texts,
     models::{Ingredient, Nutrition, RecipeDetails, Step, format_number},
@@ -281,7 +283,15 @@ fn NutritionTable(nutrition: Nutrition, servings: u32) -> impl IntoView {
 fn DeleteButton(id: String) -> impl IntoView {
     let t = use_texts();
     let delete = ServerAction::<DeleteRecipe>::new();
-    on_finish(move || delete.value().get(), |_| go_to("/"));
+    let toaster = use_toaster();
+    let navigate = use_navigate();
+    on_finish(
+        move || delete.value().get(),
+        move |_| {
+            toaster.success(t.recipe_deleted);
+            navigate("/", Default::default());
+        },
+    );
     view! {
         <DeleteDialog
             label=t.delete_recipe

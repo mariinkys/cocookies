@@ -60,7 +60,7 @@ pub fn on_finish<T: 'static>(
     let t = use_texts();
     let toaster = use_toaster();
     Effect::new(move || match result() {
-        Some(Ok(value)) => on_success(value),
+        Some(Ok(value)) => untrack(|| on_success(value)),
         Some(Err(error)) => toaster.error(t.error(&error)),
         None => {}
     });
