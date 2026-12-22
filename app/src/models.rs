@@ -13,6 +13,7 @@ pub struct Session {
     pub user: Option<User>,
     pub guest_access: bool,
     pub allow_registration: bool,
+    pub ai_import: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -112,6 +112,7 @@ async fn load_session(State(state): State<AppState>, mut request: Request, next:
         user: account.map(Into::into),
         guest_access: state.config.guest_access,
         allow_registration: state.config.allow_registration,
+        ai_import: state.config.ollama_url.is_some(),
     });
     next.run(request).await
 }

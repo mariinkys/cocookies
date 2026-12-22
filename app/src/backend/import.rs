@@ -76,7 +76,12 @@ struct Message {
     content: String,
 }
 
-pub async fn extract(state: &AppState, source: Source, lang: Lang) -> Result<Recipe, AppError> {
+pub async fn extract(
+    state: &AppState,
+    ollama_url: &str,
+    source: Source,
+    lang: Lang,
+) -> Result<Recipe, AppError> {
     let language = match lang {
         Lang::Es => "Spanish",
         Lang::En => "English",
@@ -101,7 +106,7 @@ pub async fn extract(state: &AppState, source: Source, lang: Lang) -> Result<Rec
         .acquire()
         .await
         .map_err(AppError::internal)?;
-    let url = format!("{}/api/chat", state.config.ollama_url.trim_end_matches('/'));
+    let url = format!("{}/api/chat", ollama_url.trim_end_matches('/'));
     let response = state.ollama.post(url).json(&request).send().await;
     let reply: Reply = response
         .and_then(|response| response.error_for_status())

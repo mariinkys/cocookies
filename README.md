@@ -34,7 +34,7 @@ The app is served on port 8080. Create your account and, if nobody else needs on
 | `TRUST_PROXY` | `false` | Set it to `true` only behind a reverse proxy you control |
 | `GUEST_ACCESS` | `true` | Shared recipes can be read without an account |
 | `ALLOW_REGISTRATION` | `true` | New accounts can be created |
-| `OLLAMA_URL` | `http://localhost:11434` | Ollama 0.5 or later |
+| `OLLAMA_URL` | | Address of your Ollama, 0.5 or later. The AI import is hidden without it |
 | `OLLAMA_MODEL` | `gemma3:4b` | Must accept images to import photos |
 | `DB_URL` | `cocookies.db` | Path of the SQLite file |
 

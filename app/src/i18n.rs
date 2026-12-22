@@ -123,7 +123,8 @@ texts! {
     no_results: "Ninguna receta coincide con la búsqueda", "No recipe matches your search";
     clear_filters: "Quitar filtros", "Clear filters";
     empty_mine: "La lata está vacía", "The tin is empty";
-    empty_mine_hint: "Escribe tu primera receta o impórtala desde una foto, un PDF o una web.", "Write your first recipe, or import it from a photo, a PDF or a website.";
+    empty_mine_hint: "Escribe tu primera receta y guárdala aquí.", "Write your first recipe and keep it here.";
+    empty_mine_import_hint: "Escribe tu primera receta o impórtala desde una foto, un PDF o una web.", "Write your first recipe, or import it from a photo, a PDF or a website.";
     empty_shared: "Nadie ha compartido recetas todavía", "Nobody has shared a recipe yet";
     empty_shared_hint: "Marca una de las tuyas como compartida y aparecerá aquí.", "Mark one of yours as shared and it will show up here.";
     pages: "Páginas", "Pages";
@@ -247,6 +248,10 @@ impl Texts {
             AppError::TooLong => (
                 "Algún texto es demasiado largo. Acórtalo e inténtalo otra vez.",
                 "One of the texts is too long. Shorten it and try again.",
+            ),
+            AppError::ImportDisabled => (
+                "La importación con IA no está activada.",
+                "The AI import is not turned on.",
             ),
             AppError::ImportSource => (
                 "No se ha podido leer. Prueba con otra foto JPG, PNG o WebP, un PDF con texto u otro enlace.",

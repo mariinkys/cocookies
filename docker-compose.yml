@@ -9,7 +9,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       GUEST_ACCESS: ${GUEST_ACCESS:-true}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
-      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:

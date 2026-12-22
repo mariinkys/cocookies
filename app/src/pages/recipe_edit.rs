@@ -7,7 +7,10 @@ use web_sys::FormData;
 
 use crate::{
     api::{get_recipe, import_recipe, list_labels, save_recipe},
-    components::form::{ErrorMessage, Field, action_error, go_to},
+    components::{
+        form::{ErrorMessage, Field, action_error, go_to},
+        layout::use_session,
+    },
     error::AppError,
     i18n::use_texts,
     models::{Ingredient, Labels, Nutrition, Recipe, Step, format_number, parse_number},
@@ -17,6 +20,7 @@ use crate::{
 #[component]
 pub fn NewRecipePage() -> impl IntoView {
     let t = use_texts();
+    let ai_import = use_session().read_untracked().ai_import;
     let draft = RwSignal::new(Recipe {
         servings: 4,
         ingredients: vec![Ingredient::default(); 3],
@@ -27,7 +31,7 @@ pub fn NewRecipePage() -> impl IntoView {
         <Title text=t.new_recipe />
         <div class="mx-auto max-w-4xl">
             <h1 class="page-title mb-6">{t.new_recipe}</h1>
-            <ImportPanel draft />
+            {ai_import.then(|| view! { <ImportPanel draft /> })}
             {move || view! { <RecipeForm id=None recipe=draft.get() /> }}
         </div>
     }

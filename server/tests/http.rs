@@ -2,8 +2,8 @@ use std::{path::PathBuf, time::Duration};
 
 use app::{
     api::{
-        ChangePassword, DeleteAccount, DeleteRecipe, ListRecipes, Login, Logout, Register,
-        SaveRecipe,
+        ChangePassword, DeleteAccount, DeleteRecipe, ImportRecipe, ListRecipes, Login, Logout,
+        Register, SaveRecipe,
     },
     backend::{AppState, config::Config},
 };
@@ -37,7 +37,7 @@ impl Server {
             guest_access: true,
             allow_registration: true,
             login_attempts_per_minute: 1000,
-            ollama_url: "http://127.0.0.1:9".into(),
+            ollama_url: Some("http://127.0.0.1:9".into()),
             ollama_model: "test".into(),
         };
         configure(&mut config);
@@ -241,6 +241,26 @@ async fn guests_and_registration_can_be_turned_off() {
     let fields = "name=ana&email=ana@example.com&password=password1&confirmation=password1";
     let response = server.form(Register::PATH, fields, "").await;
     assert_eq!(text(response).await, "\"RegistrationClosed\"");
+}
+
+#[tokio::test]
+async fn the_ai_import_is_off_without_ollama() {
+    let server = Server::start(|_| {}).await;
+    let ana = server.register("ana").await;
+    let page = text(server.get("/recipes/new", &ana).await).await;
+    assert!(page.contains("Importar con IA"));
+
+    let server = Server::start(|config| config.ollama_url = None).await;
+    let ana = server.register("ana").await;
+    let page = text(server.get("/recipes/new", &ana).await).await;
+    assert!(page.contains("Guardar receta") && !page.contains("Importar con IA"));
+
+    let request = Request::post(ImportRecipe::PATH)
+        .header(header::COOKIE, &ana)
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+        .body(Body::from("--x--\r\n"));
+    let response = server.send(request.unwrap()).await;
+    assert_eq!(text(response).await, "\"ImportDisabled\"");
 }
 
 #[tokio::test]

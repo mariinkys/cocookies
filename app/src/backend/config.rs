@@ -8,7 +8,7 @@ pub struct Config {
     pub guest_access: bool,
     pub allow_registration: bool,
     pub login_attempts_per_minute: u32,
-    pub ollama_url: String,
+    pub ollama_url: Option<String>,
     pub ollama_model: String,
 }
 
@@ -21,7 +21,7 @@ impl Config {
             guest_access: flag("GUEST_ACCESS", true)?,
             allow_registration: flag("ALLOW_REGISTRATION", true)?,
             login_attempts_per_minute: 10,
-            ollama_url: var("OLLAMA_URL", "http://localhost:11434"),
+            ollama_url: Some(var("OLLAMA_URL", "")).filter(|url| !url.is_empty()),
             ollama_model: var("OLLAMA_MODEL", "gemma3:4b"),
         })
     }

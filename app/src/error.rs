@@ -25,6 +25,7 @@ pub enum AppError {
     MissingIngredients,
     MissingSteps,
     TooLong,
+    ImportDisabled,
     ImportSource,
     ImportUnreadable,
     ImportUnavailable,
