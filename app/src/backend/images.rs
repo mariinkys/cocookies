@@ -129,7 +129,7 @@ mod tests {
     use image::{ImageFormat, RgbImage};
 
     use super::*;
-    use crate::backend::config::Config;
+    use crate::backend::tests::TestState;
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut png = Cursor::new(Vec::new());
@@ -161,13 +161,8 @@ mod tests {
 
     #[tokio::test]
     async fn links_become_files() {
-        let folder = std::env::temp_dir().join(format!("cocookies-{}", uuid::Uuid::new_v4()));
-        let config = Config {
-            database: folder.join("test.db"),
-            images: folder.join("images"),
-            ..Config::from_env().unwrap()
-        };
-        let state = AppState::new(config).await.unwrap();
+        let test = TestState::new().await;
+        let state = test.state.clone();
         let link = format!("data:image/png;base64,{}", STANDARD.encode(png(10, 10)));
         sqlx::query("INSERT INTO users (id, name, email, password) VALUES ('u', 'Ana', 'a@b', '')")
             .execute(&state.db)
@@ -195,6 +190,5 @@ mod tests {
             panic!("the link was not converted");
         };
         assert!(read(&state, name).await.is_some());
-        std::fs::remove_dir_all(folder).unwrap();
     }
 }

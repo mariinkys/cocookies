@@ -3,7 +3,7 @@ use std::{io::Cursor, path::PathBuf, time::Duration};
 use app::{
     api::{
         ChangePassword, DeleteAccount, DeleteRecipe, ImportRecipe, ListRecipes, Login, Logout,
-        Register, SaveRecipe,
+        LogoutEverywhere, Register, SaveRecipe,
     },
     backend::{AppState, config::Config},
 };
@@ -183,6 +183,21 @@ async fn sessions_start_and_end() {
     server.form(Logout::PATH, "", &cookie).await;
     let response = server.get("/", &cookie).await;
     assert_eq!(response.headers()[header::LOCATION], "/login");
+}
+
+#[tokio::test]
+async fn all_sessions_can_be_closed_at_once() {
+    let server = Server::start(|_| {}).await;
+    let phone = server.register("ana").await;
+    let laptop = session_cookie(&server.login("password1").await);
+    let bob = server.register("bob").await;
+
+    server.form(LogoutEverywhere::PATH, "", &phone).await;
+    for cookie in [&phone, &laptop] {
+        let response = server.get("/", cookie).await;
+        assert_eq!(response.headers()[header::LOCATION], "/login");
+    }
+    assert_eq!(server.get("/", &bob).await.status(), StatusCode::OK);
 }
 
 #[tokio::test]

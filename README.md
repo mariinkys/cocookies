@@ -101,4 +101,4 @@ Copyright 2026 © Alex Marín
 
 Released under the terms of the [GPL-3.0](./LICENSE)
 
-The bundled fonts (Bagel Fat One, Figtree and Gelasio) are released under the SIL Open Font License.
+The bundled fonts (Bagel Fat One and Figtree) are released under the SIL Open Font License.

@@ -86,6 +86,9 @@ texts! {
     login: "Iniciar sesión", "Sign in";
     login_intro: "Tus recetas te esperan dentro de la lata.", "Your recipes are waiting inside the tin.";
     logout: "Cerrar sesión", "Sign out";
+    sessions: "Sesiones abiertas", "Open sessions";
+    sessions_hint: "Si has perdido un dispositivo o has entrado desde uno que no es tuyo, cierra la sesión en todos. También se cerrará en este.", "If you lost a device or signed in on one that is not yours, sign out of all of them. This one included.";
+    logout_everywhere: "Cerrar todas las sesiones", "Sign out everywhere";
     register: "Crear cuenta", "Create account";
     register_intro: "Guarda tus recetas y comparte las que quieras.", "Keep your recipes and share the ones you like.";
     no_account: "¿Aún no tienes cuenta?", "No account yet?";
@@ -172,6 +175,7 @@ texts! {
     close: "Cerrar", "Close";
     cancel: "Cancelar", "Cancel";
     download_pdf: "Descargar PDF", "Download PDF";
+    made_with: "Hecho con Cocookies", "Made with Cocookies";
     updated: "Actualizada el", "Updated on";
 
     import_title: "Importar con IA", "Import with AI";

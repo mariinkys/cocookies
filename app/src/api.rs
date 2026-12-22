@@ -54,7 +54,9 @@ mod context {
     }
 
     pub fn start_session(token: &str) {
-        set_cookie(auth::session_cookie(&state(), token));
+        let state = state();
+        auth::warn_about_insecure_cookie(&state, &request().headers);
+        set_cookie(auth::session_cookie(&state, token));
     }
 
     pub fn end_session() {
@@ -98,6 +100,14 @@ pub async fn register(
 #[server]
 pub async fn logout() -> Result<(), AppError> {
     auth::logout(&state(), &request().headers).await?;
+    end_session();
+    Ok(())
+}
+
+#[server]
+pub async fn logout_everywhere() -> Result<(), AppError> {
+    let account = require_account().await?;
+    auth::logout_everywhere(&state(), &account).await?;
     end_session();
     Ok(())
 }

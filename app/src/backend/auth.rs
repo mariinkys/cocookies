@@ -1,6 +1,6 @@
 use std::{
     net::{IpAddr, SocketAddr},
-    sync::LazyLock,
+    sync::{LazyLock, Once},
 };
 
 use axum::extract::ConnectInfo;
@@ -17,6 +17,7 @@ use crate::{
 
 const BCRYPT_COST: u32 = 12;
 const SESSION_DAYS: u32 = 30;
+const IDLE_DAYS: u32 = 14;
 const MAX_FAILED_LOGINS: u32 = 5;
 
 static DUMMY_HASH: LazyLock<String> =
@@ -28,6 +29,13 @@ pub struct Account {
     pub name: String,
     pub email: String,
     password: String,
+}
+
+#[derive(FromRow)]
+struct ActiveSession {
+    #[sqlx(flatten)]
+    account: Account,
+    needs_refresh: bool,
 }
 
 impl From<Account> for User {
@@ -142,10 +150,7 @@ pub async fn change_password(
         .bind(&account.id)
         .execute(&state.db)
         .await?;
-    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
-        .bind(&account.id)
-        .execute(&state.db)
-        .await?;
+    logout_everywhere(state, &account).await?;
     create_session(&state.db, &account.id).await
 }
 
@@ -183,12 +188,18 @@ async fn create_session(db: &SqlitePool, user_id: &str) -> Result<String, AppErr
     getrandom::fill(&mut bytes).map_err(AppError::internal)?;
     let token = URL_SAFE_NO_PAD.encode(bytes);
 
-    sqlx::query("DELETE FROM sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')")
-        .execute(db)
-        .await?;
     sqlx::query(
-        "INSERT INTO sessions (token_hash, user_id, expires_at)
-         VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?))",
+        "DELETE FROM sessions
+         WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+            OR last_used_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+    )
+    .bind(format!("-{IDLE_DAYS} days"))
+    .execute(db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, expires_at, last_used_at)
+         VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?),
+                 strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
     )
     .bind(hash_token(&token))
     .bind(user_id)
@@ -205,6 +216,14 @@ pub async fn logout(state: &AppState, headers: &HeaderMap) -> Result<(), AppErro
             .execute(&state.db)
             .await?;
     }
+    Ok(())
+}
+
+pub async fn logout_everywhere(state: &AppState, account: &Account) -> Result<(), AppError> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(&account.id)
+        .execute(&state.db)
+        .await?;
     Ok(())
 }
 
@@ -226,15 +245,34 @@ pub async fn current_account(
     let Some(token) = session_token(state, headers) else {
         return Ok(None);
     };
-    let account = sqlx::query_as(
-        "SELECT u.id, u.name, u.email, u.password FROM sessions s
+    let token_hash = hash_token(token);
+    let session: Option<ActiveSession> = sqlx::query_as(
+        "SELECT u.id, u.name, u.email, u.password,
+                s.last_used_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour') AS needs_refresh
+         FROM sessions s
          JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+         WHERE s.token_hash = ?
+           AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           AND s.last_used_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
     )
-    .bind(hash_token(token))
+    .bind(&token_hash)
+    .bind(format!("-{IDLE_DAYS} days"))
     .fetch_optional(&state.db)
     .await?;
-    Ok(account)
+
+    if session
+        .as_ref()
+        .is_some_and(|session| session.needs_refresh)
+    {
+        sqlx::query(
+            "UPDATE sessions SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+             WHERE token_hash = ?",
+        )
+        .bind(&token_hash)
+        .execute(&state.db)
+        .await?;
+    }
+    Ok(session.map(|session| session.account))
 }
 
 /// The `__Host-` prefix makes browsers refuse the cookie unless it came from this exact host over
@@ -244,6 +282,20 @@ fn cookie_name(state: &AppState) -> &'static str {
         "__Host-session"
     } else {
         "session"
+    }
+}
+
+/// The cookie travels unprotected if the app is served over HTTPS without saying so.
+pub fn warn_about_insecure_cookie(state: &AppState, headers: &HeaderMap) {
+    static WARNING: Once = Once::new();
+    let is_https = [header::ORIGIN.as_str(), "x-forwarded-proto"]
+        .iter()
+        .filter_map(|name| headers.get(*name)?.to_str().ok())
+        .any(|value| value.starts_with("https"));
+    if is_https && !state.config.cookie_secure {
+        WARNING.call_once(|| {
+            tracing::warn!("the app is served over HTTPS: set COOKIE_SECURE=true");
+        });
     }
 }
 
@@ -320,5 +372,43 @@ fn email_taken(error: sqlx::Error) -> AppError {
     match error.as_database_error() {
         Some(e) if e.is_unique_violation() => AppError::EmailTaken,
         _ => error.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::tests::TestState;
+
+    #[tokio::test]
+    async fn sessions_expire_when_they_are_not_used() {
+        let test = TestState::new().await;
+        let state = &test.state;
+        let token = register(state, "Ana", "ana@example.com", "password1".into())
+            .await
+            .unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, format!("session={token}").parse().unwrap());
+
+        for (last_used, is_active) in [("-13 days", true), ("-1 minute", true), ("-15 days", false)]
+        {
+            sqlx::query(
+                "UPDATE sessions SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+            )
+            .bind(last_used)
+            .execute(&state.db)
+            .await
+            .unwrap();
+            let account = current_account(state, &headers).await.unwrap();
+            assert_eq!(account.is_some(), is_active, "{last_used}");
+
+            let used_now: bool = sqlx::query_scalar(
+                "SELECT last_used_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-10 seconds') FROM sessions",
+            )
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+            assert_eq!(used_now, last_used == "-13 days");
+        }
     }
 }

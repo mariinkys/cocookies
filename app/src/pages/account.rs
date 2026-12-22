@@ -2,7 +2,7 @@ use leptos::{form::ActionForm, prelude::*};
 use leptos_meta::Title;
 
 use crate::{
-    api::{ChangePassword, DeleteAccount, Logout, UpdateProfile},
+    api::{ChangePassword, DeleteAccount, Logout, LogoutEverywhere, UpdateProfile},
     components::{
         dialog::{DeleteDialog, DeleteDialogButtons},
         form::{Field, go_to},
@@ -33,6 +33,7 @@ pub fn AccountPage() -> impl IntoView {
             {user.map(|user| view! { <ProfileForm user /> })}
             <Preferences />
             <PasswordForm />
+            <Sessions />
             <DeleteAccountForm />
         </div>
     }
@@ -161,6 +162,25 @@ fn PasswordForm() -> impl IntoView {
                 {t.change_password}
             </button>
         </ActionForm>
+    }
+}
+
+#[component]
+fn Sessions() -> impl IntoView {
+    let t = use_texts();
+    let logout = ServerAction::<LogoutEverywhere>::new();
+    on_finish(move || logout.value().get(), |_| go_to("/login"));
+
+    view! {
+        <section class="panel">
+            <h2 class="section-title">{t.sessions}</h2>
+            <p class="mt-2 mb-5 text-muted">{t.sessions_hint}</p>
+            <ActionForm action=logout>
+                <button class="button button-plain" disabled=logout.pending()>
+                    {t.logout_everywhere}
+                </button>
+            </ActionForm>
+        </section>
     }
 }
 

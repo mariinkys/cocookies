@@ -45,3 +45,35 @@ impl AppState {
         })
     }
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub struct TestState {
+        pub state: AppState,
+        folder: std::path::PathBuf,
+    }
+
+    impl TestState {
+        pub async fn new() -> Self {
+            let folder = std::env::temp_dir().join(format!("cocookies-{}", uuid::Uuid::new_v4()));
+            let config = Config {
+                database: folder.join("test.db"),
+                images: folder.join("images"),
+                cookie_secure: false,
+                ..Config::from_env().unwrap()
+            };
+            Self {
+                state: AppState::new(config).await.unwrap(),
+                folder,
+            }
+        }
+    }
+
+    impl Drop for TestState {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+}
