@@ -26,6 +26,8 @@
 docker compose up -d
 ```
 
+On ZimaOS or CasaOS, import [Cocookies.yaml](./Cocookies.yaml) as a custom app.
+
 The app is served on port 8080. Create your account and, if nobody else needs one, set
 `ALLOW_REGISTRATION=false`.
 

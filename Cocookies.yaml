@@ -1,9 +1,9 @@
-# The data folder must be writable by the container user (100:101), in this case: /media/ZimaOS-HD/AppData/Cocookies
 name: cocookies
 services:
   cocookies:
     container_name: cocookies
     image: ghcr.io/mariinkys/cocookies:latest
+    cpu_shares: 90
     environment:
       - ALLOW_REGISTRATION=true
       - COOKIE_SECURE=false
@@ -32,7 +32,7 @@ x-casaos:
   is_uncontrolled: false
   port_map: "8080"
   scheme: http
-  store_app_id: coocokies
+  store_app_id: cocookies
   title:
     custom: Cocookies
-    en_us: cocookies
+    en_us: Cocookies
