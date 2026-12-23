@@ -10,29 +10,39 @@ use image::{
 use super::{AppState, fetch};
 use crate::error::AppError;
 
-const MAX_SIDE: u32 = 1200;
+const STORED_SIDE: u32 = 1200;
+const READABLE_SIDE: u32 = 1600;
 const QUALITY: u8 = 80;
 const MAX_DECODED_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_DOWNLOAD_BYTES: usize = 20 * 1024 * 1024;
 
 pub async fn store(state: &AppState, photo: Vec<u8>) -> Result<String, AppError> {
-    let _slot = state
-        .image_slots
-        .acquire()
-        .await
-        .map_err(AppError::internal)?;
-    let image = tokio::task::spawn_blocking(move || compress(&photo))
-        .await
-        .map_err(AppError::internal)?
-        .map_err(|error| {
-            tracing::info!(%error, "photo not readable");
-            AppError::InvalidPhoto
-        })?;
+    let image = shrink(state, photo, STORED_SIDE).await?;
     let name = format!("{}.jpg", uuid::Uuid::new_v4());
     tokio::fs::write(state.config.images.join(&name), image)
         .await
         .map_err(AppError::internal)?;
     Ok(name)
+}
+
+/// Large enough to read the text of a page, small enough for a model.
+pub async fn for_reading(state: &AppState, photo: Vec<u8>) -> Result<Vec<u8>, AppError> {
+    shrink(state, photo, READABLE_SIDE).await
+}
+
+async fn shrink(state: &AppState, photo: Vec<u8>, max_side: u32) -> Result<Vec<u8>, AppError> {
+    let _slot = state
+        .image_slots
+        .acquire()
+        .await
+        .map_err(AppError::internal)?;
+    tokio::task::spawn_blocking(move || compress(&photo, max_side))
+        .await
+        .map_err(AppError::internal)?
+        .map_err(|error| {
+            tracing::info!(%error, "photo not readable");
+            AppError::InvalidPhoto
+        })
 }
 
 pub async fn read(state: &AppState, name: &str) -> Option<Vec<u8>> {
@@ -49,7 +59,7 @@ pub async fn remove(state: &AppState, name: &str) {
 }
 
 /// Encoding again also drops the metadata, such as the place where the photo was taken.
-fn compress(photo: &[u8]) -> anyhow::Result<Vec<u8>> {
+fn compress(photo: &[u8], max_side: u32) -> anyhow::Result<Vec<u8>> {
     let mut decoder = ImageReader::new(Cursor::new(photo))
         .with_guessed_format()?
         .into_decoder()?;
@@ -61,8 +71,8 @@ fn compress(photo: &[u8]) -> anyhow::Result<Vec<u8>> {
     let color_profile = decoder.icc_profile()?;
 
     let mut image = DynamicImage::from_decoder(decoder)?;
-    if image.width().max(image.height()) > MAX_SIDE {
-        image = image.resize(MAX_SIDE, MAX_SIDE, FilterType::CatmullRom);
+    if image.width().max(image.height()) > max_side {
+        image = image.resize(max_side, max_side, FilterType::CatmullRom);
     }
     image.apply_orientation(orientation);
 
@@ -141,7 +151,7 @@ mod tests {
 
     #[test]
     fn photos_are_shrunk_and_turned() {
-        let jpeg = compress(&png(2400, 600)).unwrap();
+        let jpeg = compress(&png(2400, 600), 1200).unwrap();
         let image = image::load_from_memory_with_format(&jpeg, ImageFormat::Jpeg).unwrap();
         assert_eq!((image.width(), image.height()), (1200, 300));
         assert_eq!(image.into_rgb8().get_pixel(0, 0).0, [255; 3]);
@@ -151,12 +161,12 @@ mod tests {
         let mut encoder = JpegEncoder::new(&mut photo);
         encoder.set_exif_metadata(turned_right.to_vec()).unwrap();
         encoder.encode_image(&RgbImage::new(40, 20)).unwrap();
-        let jpeg = compress(&photo).unwrap();
+        let jpeg = compress(&photo, 1200).unwrap();
         let image = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((image.width(), image.height()), (20, 40));
         assert!(!jpeg.windows(4).any(|bytes| bytes == b"Exif"));
 
-        assert!(compress(b"not a photo").is_err());
+        assert!(compress(b"not a photo", 1200).is_err());
     }
 
     #[tokio::test]

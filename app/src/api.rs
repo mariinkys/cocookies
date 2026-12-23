@@ -205,8 +205,7 @@ pub async fn delete_label(kind: LabelKind, name: String) -> Result<(), AppError>
 pub async fn import_recipe(data: MultipartData) -> Result<Recipe, AppError> {
     require_account().await?;
     let state = state();
-    let ollama_url = state.config.ollama_url.as_deref();
-    let ollama_url = ollama_url.ok_or(AppError::ImportDisabled)?;
+    let ai = state.ai.clone().ok_or(AppError::ImportDisabled)?;
     let lang = crate::preferences::current_lang();
 
     let mut form = data.into_inner().ok_or(AppError::Internal)?;
@@ -222,11 +221,5 @@ pub async fn import_recipe(data: MultipartData) -> Result<Recipe, AppError> {
             _ => import::from_file(content.to_vec()).await?,
         });
     }
-    import::extract(
-        &state,
-        ollama_url,
-        source.ok_or(AppError::ImportSource)?,
-        lang,
-    )
-    .await
+    import::extract(&state, &ai, source.ok_or(AppError::ImportSource)?, lang).await
 }

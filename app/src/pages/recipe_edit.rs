@@ -28,7 +28,7 @@ const MAX_PHOTO_BYTES: f64 = 20.0 * 1024.0 * 1024.0;
 #[component]
 pub fn NewRecipePage() -> impl IntoView {
     let t = use_texts();
-    let ai_import = use_session().read_untracked().ai_import;
+    let ai_service = use_session().get_untracked().ai_service;
     let draft = RwSignal::new(Recipe {
         servings: 4,
         ingredients: vec![Ingredient::default(); 3],
@@ -39,7 +39,7 @@ pub fn NewRecipePage() -> impl IntoView {
         <Title text=t.new_recipe />
         <div class="mx-auto max-w-4xl">
             <h1 class="page-title mb-6">{t.new_recipe}</h1>
-            {ai_import.then(|| view! { <ImportPanel draft /> })}
+            {ai_service.map(|service| view! { <ImportPanel service draft /> })}
             {move || view! { <RecipeForm id=None recipe=draft.get() /> }}
         </div>
     }
@@ -75,7 +75,7 @@ pub fn EditRecipePage() -> impl IntoView {
 }
 
 #[component]
-fn ImportPanel(draft: RwSignal<Recipe>) -> impl IntoView {
+fn ImportPanel(service: String, draft: RwSignal<Recipe>) -> impl IntoView {
     let t = use_texts();
     let import = Action::new_local(|form: &FormData| import_recipe(form.clone().into()));
     let toaster = use_toaster();
@@ -97,7 +97,7 @@ fn ImportPanel(draft: RwSignal<Recipe>) -> impl IntoView {
         <details class="panel panel-butter mb-8">
             <summary class="section-title cursor-pointer">{t.import_title}</summary>
             <form class="mt-3 space-y-5" on:submit=submit>
-                <p class="max-w-prose">{t.import_hint}</p>
+                <p class="max-w-prose">{t.import_hint} " " {t.import_service(&service)}</p>
                 <div class="grid gap-5 sm:grid-cols-2">
                     <Field label=t.import_file>
                         <input

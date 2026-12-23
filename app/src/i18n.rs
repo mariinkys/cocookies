@@ -195,6 +195,13 @@ texts! {
 }
 
 impl Texts {
+    pub fn import_service(&self, service: &str) -> String {
+        match self.lang {
+            Lang::Es => format!("Lo que subas se enviará a {service}."),
+            Lang::En => format!("What you upload will be sent to {service}."),
+        }
+    }
+
     pub fn delete_label_question(&self, name: &str) -> String {
         match self.lang {
             Lang::Es => format!("¿Eliminar «{name}»?"),
@@ -298,8 +305,8 @@ impl Texts {
                 "The AI did not find a recipe. Try another file or link.",
             ),
             AppError::ImportUnavailable => (
-                "El servicio de IA no responde. Comprueba que Ollama está en marcha.",
-                "The AI service is not responding. Check that Ollama is running.",
+                "El servicio de IA no responde. Inténtalo más tarde.",
+                "The AI service is not responding. Try again later.",
             ),
             AppError::Connection => (
                 "No hay conexión con el servidor. Inténtalo otra vez.",

@@ -6,9 +6,11 @@ services:
     cpu_shares: 90
     environment:
       - ALLOW_REGISTRATION=true
+      - ANTHROPIC_API_KEY=
       - COOKIE_SECURE=false
       - GUEST_ACCESS=true
       - OLLAMA_MODEL=gemma3:4b
+      - OLLAMA_TEXT_MODEL=
       - OLLAMA_URL=http://SERVERIP:11434
       - TRUST_PROXY=false
     labels:

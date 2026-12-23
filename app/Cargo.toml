@@ -17,6 +17,7 @@ server_fn.workspace = true
 thiserror.workspace = true
 web-sys = { workspace = true, features = ["Blob", "Document", "DomTokenList", "File", "FileList", "FormData", "HtmlDocument", "HtmlFormElement", "HtmlInputElement", "Location", "Url"] }
 
+anthropic = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
@@ -36,6 +37,9 @@ tokio = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 
+[dev-dependencies]
+anthropic = { workspace = true, features = ["test-util"] }
+
 [features]
 hydrate = ["leptos/hydrate"]
 ssr = [
@@ -43,6 +47,7 @@ ssr = [
     "leptos/ssr",
     "leptos_meta/ssr",
     "leptos_router/ssr",
+    "dep:anthropic",
     "dep:anyhow",
     "dep:axum",
     "dep:base64",

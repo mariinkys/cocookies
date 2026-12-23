@@ -9,8 +9,14 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       GUEST_ACCESS: ${GUEST_ACCESS:-true}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_URL: ${OPENAI_URL:-}
       OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      OLLAMA_TEXT_MODEL: ${OLLAMA_TEXT_MODEL:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - sqlite_data:/app/data

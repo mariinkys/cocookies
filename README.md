@@ -17,7 +17,7 @@
 - Photos, compressed when they are uploaded
 - Nutrition facts
 - PDF download
-- AI import from photos, PDFs and websites, with your own [Ollama](https://ollama.com)
+- AI import from photos, PDFs and websites, with Claude, OpenAI or your own [Ollama](https://ollama.com)
 - Spanish and English, light and dark themes
 
 ## Self-hosting
@@ -37,17 +37,31 @@ The app is served on port 8080. Create your account and, if nobody else needs on
 | `TRUST_PROXY` | `false` | Set it to `true` only behind a reverse proxy you control |
 | `GUEST_ACCESS` | `true` | Shared recipes can be read without an account |
 | `ALLOW_REGISTRATION` | `true` | New accounts can be created |
-| `OLLAMA_URL` | | Address of your Ollama, 0.5 or later. The AI import is hidden without it |
-| `OLLAMA_MODEL` | `gemma3:4b` | Must accept images to import photos |
 | `DB_URL` | `cocookies.db` | Path of the SQLite file |
 | `IMAGES_DIR` | `images` | Folder of the photos |
 
 The Docker image keeps the database and the photos in `/app/data`, so that volume is all you need to
 back up.
 
+### AI import
+
+It is hidden until you choose a service. If you set several, the first one in this table is used.
+
+| Service | Variables |
+|---|---|
+| Claude | `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL` if you do not want `claude-opus-5-6` |
+| OpenAI | `OPENAI_API_KEY` and `OPENAI_MODEL`. The model must accept images and structured outputs. With `OPENAI_URL` you can use any service with the same API |
+| Ollama 0.5 or later | `OLLAMA_URL`, `OLLAMA_MODEL` (`gemma3:4b`, must accept images) and `OLLAMA_TEXT_MODEL`, a smaller model for PDFs and websites |
+
+On a small server without a graphics card, Claude and OpenAI take seconds and Ollama takes minutes.
+Whoever has an account spends from your key: turn off `ALLOW_REGISTRATION` and set a spending limit in
+your provider's console.
+
+### Reverse proxy
+
 Behind a reverse proxy, forward the original `Host` header including the port (in nginx,
 `proxy_set_header Host $http_host;`), or sign-in requests may be rejected. Allow bodies of 21 MB for
-the photos, and responses of up to 5 minutes for the AI import.
+the photos, and responses of up to 20 minutes for the AI import if you use Ollama.
 
 ### Upgrading from 0.x
 

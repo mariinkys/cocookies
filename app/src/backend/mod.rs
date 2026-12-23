@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod auth;
 pub mod config;
 pub mod db;
@@ -8,11 +9,12 @@ pub mod pdf;
 pub mod rate_limit;
 pub mod recipes;
 
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use sqlx::SqlitePool;
 use tokio::sync::Semaphore;
 
+use ai::Ai;
 use config::Config;
 use rate_limit::RateLimiter;
 
@@ -21,7 +23,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub db: SqlitePool,
     pub http: reqwest::Client,
-    pub ollama: reqwest::Client,
+    pub ai: Option<Arc<Ai>>,
     pub login_limiter: Arc<RateLimiter>,
     pub import_slots: Arc<Semaphore>,
     pub image_slots: Arc<Semaphore>,
@@ -34,9 +36,7 @@ impl AppState {
         Ok(Self {
             db: db::connect(&config.database).await?,
             http: fetch::public_client()?,
-            ollama: reqwest::Client::builder()
-                .timeout(Duration::from_secs(300))
-                .build()?,
+            ai: config.ai.as_ref().map(Ai::new).transpose()?.map(Arc::new),
             login_limiter: Arc::new(RateLimiter::new(config.login_attempts_per_minute)),
             import_slots: Arc::new(Semaphore::new(2)),
             image_slots: Arc::new(Semaphore::new(1)),

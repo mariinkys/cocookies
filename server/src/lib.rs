@@ -2,7 +2,7 @@
 
 use app::{
     App,
-    backend::{AppState, auth, pdf, recipes},
+    backend::{AppState, auth, config::AiConfig, pdf, recipes},
     error::AppError,
     models::Session,
     preferences::lang_from_headers,
@@ -113,7 +113,7 @@ async fn load_session(State(state): State<AppState>, mut request: Request, next:
         user: account.map(Into::into),
         guest_access: state.config.guest_access,
         allow_registration: state.config.allow_registration,
-        ai_import: state.config.ollama_url.is_some(),
+        ai_service: state.config.ai.as_ref().map(AiConfig::service),
     });
     next.run(request).await
 }

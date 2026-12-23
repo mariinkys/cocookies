@@ -98,7 +98,7 @@ fn Results(page: RecipePage, query: RecipeQuery) -> impl IntoView {
 fn EmptyList(scope: Scope) -> impl IntoView {
     let t = use_texts();
     let (title, hint) = match scope {
-        Scope::Mine if use_session().read_untracked().ai_import => {
+        Scope::Mine if use_session().read_untracked().ai_service.is_some() => {
             (t.empty_mine, t.empty_mine_import_hint)
         }
         Scope::Mine => (t.empty_mine, t.empty_mine_hint),

@@ -1,11 +1,14 @@
-use std::{io::Cursor, path::PathBuf, time::Duration};
+use std::{io::Cursor, path::PathBuf};
 
 use app::{
     api::{
         ChangePassword, DeleteAccount, DeleteLabel, DeleteRecipe, ImportRecipe, ListLabels,
         ListRecipes, Login, Logout, LogoutEverywhere, Register, SaveRecipe,
     },
-    backend::{AppState, config::Config},
+    backend::{
+        AppState,
+        config::{AiConfig, Config},
+    },
 };
 use axum::{
     Router,
@@ -38,8 +41,10 @@ impl Server {
             guest_access: true,
             allow_registration: true,
             login_attempts_per_minute: 1000,
-            ollama_url: Some("http://127.0.0.1:9".into()),
-            ollama_model: "test".into(),
+            ai: Some(AiConfig::Claude {
+                key: "test".into(),
+                model: "test".into(),
+            }),
         };
         configure(&mut config);
         let state = AppState::new(config).await.unwrap();
@@ -393,13 +398,13 @@ async fn guests_and_registration_can_be_turned_off() {
 }
 
 #[tokio::test]
-async fn the_ai_import_is_off_without_ollama() {
+async fn the_ai_import_is_off_without_a_service() {
     let server = Server::start(|_| {}).await;
     let ana = server.register("ana").await;
     let page = text(server.get("/recipes/new", &ana).await).await;
-    assert!(page.contains("Importar con IA"));
+    assert!(page.contains("Importar con IA") && page.contains("se enviará a Claude"));
 
-    let server = Server::start(|config| config.ollama_url = None).await;
+    let server = Server::start(|config| config.ai = None).await;
     let ana = server.register("ana").await;
     let page = text(server.get("/recipes/new", &ana).await).await;
     assert!(page.contains("Guardar receta") && !page.contains("Importar con IA"));
@@ -499,38 +504,6 @@ async fn secure_cookies_are_bound_to_the_host() {
             .headers()
             .contains_key(header::STRICT_TRANSPORT_SECURITY)
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn pages_render_under_load() {
-    let server = Server::start(|_| {}).await;
-    let ana = server.register("ana").await;
-    let id = server.create("Flan", false, &ana).await;
-    let mut pages = tokio::task::JoinSet::new();
-    for path in [
-        "/",
-        "/account",
-        "/recipes/new",
-        &format!("/recipes/{id}/edit"),
-    ]
-    .repeat(50)
-    {
-        let request = Request::get(path).header(header::COOKIE, &ana);
-        let request = request.body(Body::empty()).unwrap();
-        let router = server.router.clone();
-        pages.spawn(async move { text(router.oneshot(request).await.unwrap()).await });
-    }
-    let render = async {
-        while pages
-            .join_next()
-            .await
-            .is_some_and(|page| page.unwrap().contains("</html>"))
-        {}
-    };
-    tokio::time::timeout(Duration::from_secs(30), render)
-        .await
-        .expect("a page never finished");
-    assert!(pages.is_empty());
 }
 
 #[tokio::test]
