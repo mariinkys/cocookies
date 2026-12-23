@@ -17,7 +17,8 @@
 - Photos, compressed when they are uploaded
 - Nutrition facts
 - PDF download
-- AI import from photos, PDFs and websites, with Claude, OpenAI or your own [Ollama](https://ollama.com)
+- Import from the many websites that publish their recipes in a standard format
+- AI import from photos, PDFs and any other website, with Claude, OpenAI or your own [Ollama](https://ollama.com)
 - Spanish and English, light and dark themes
 
 ## Self-hosting
@@ -45,7 +46,7 @@ back up.
 
 ### AI import
 
-It is hidden until you choose a service. If you set several, the first one in this table is used.
+Most recipe websites are read without AI. For photos, PDFs and the rest, choose a service. If you set several, the first one in this table is used.
 
 | Service | Variables |
 |---|---|

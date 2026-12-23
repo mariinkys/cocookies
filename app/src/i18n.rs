@@ -126,8 +126,8 @@ texts! {
     no_results: "Ninguna receta coincide con la búsqueda", "No recipe matches your search";
     clear_filters: "Quitar filtros", "Clear filters";
     empty_mine: "La lata está vacía", "The tin is empty";
-    empty_mine_hint: "Escribe tu primera receta y guárdala aquí.", "Write your first recipe and keep it here.";
-    empty_mine_import_hint: "Escribe tu primera receta o impórtala desde una foto, un PDF o una web.", "Write your first recipe, or import it from a photo, a PDF or a website.";
+    empty_mine_hint: "Escribe tu primera receta o impórtala desde una web.", "Write your first recipe, or import it from a website.";
+    empty_mine_ai_hint: "Escribe tu primera receta o impórtala desde una foto, un PDF o una web.", "Write your first recipe, or import it from a photo, a PDF or a website.";
     empty_shared: "Nadie ha compartido recetas todavía", "Nobody has shared a recipe yet";
     empty_shared_hint: "Marca una de las tuyas como compartida y aparecerá aquí.", "Mark one of yours as shared and it will show up here.";
     pages: "Páginas", "Pages";
@@ -181,13 +181,19 @@ texts! {
     made_with: "Hecho con Cocookies", "Made with Cocookies";
     updated: "Actualizada el", "Updated on";
 
-    import_title: "Importar con IA", "Import with AI";
-    import_hint: "Sube una foto o un PDF, o pega el enlace de una receta. Podrás revisarlo todo antes de guardar.", "Upload a photo or a PDF, or paste a link to a recipe. You can review everything before saving.";
-    import_file: "Foto o PDF", "Photo or PDF";
+    import_title: "Importar una receta", "Import a recipe";
+    import_web: "Desde una web", "From a website";
+    import_web_hint: "Copia la receta tal como la publica la web, al momento. No se envía nada a ninguna IA.", "Copies the recipe as the website publishes it, right away. Nothing is sent to an AI.";
     import_url: "Enlace", "Link";
     import_submit: "Importar", "Import";
-    importing: "Leyendo la receta. Puede tardar unos minutos.", "Reading the recipe. This can take a few minutes.";
-    imported: "Receta importada. Revísala antes de guardarla.", "Recipe imported. Check it before saving.";
+    import_reading: "Leyendo la web.", "Reading the website.";
+    import_ai: "Desde una foto o un PDF", "From a photo or a PDF";
+    import_file: "Foto o PDF", "Photo or PDF";
+    import_ai_reading: "Leyendo la receta con IA. Puede tardar unos minutos.", "Reading the recipe with AI. This can take a few minutes.";
+    without_ai: "Sin IA", "No AI";
+    with_ai: "Con IA", "With AI";
+    imported: "Receta copiada de la web, sin IA. Revísala antes de guardarla.", "Recipe copied from the website, without AI. Check it before saving.";
+    imported_with_ai: "Receta leída con IA. Revisa bien las cantidades: se puede equivocar.", "Recipe read with AI. Check the amounts carefully: it can make mistakes.";
 
     not_found_title: "Aquí solo quedan migas", "Only crumbs left here";
     not_found_hint: "Esta página no existe o la receta es privada.", "This page does not exist, or the recipe is private.";
@@ -195,10 +201,32 @@ texts! {
 }
 
 impl Texts {
-    pub fn import_service(&self, service: &str) -> String {
+    pub fn import_ai_hint(&self, service: &str) -> String {
         match self.lang {
-            Lang::Es => format!("Lo que subas se enviará a {service}."),
-            Lang::En => format!("What you upload will be sent to {service}."),
+            Lang::Es => format!(
+                "Lo que subas se enviará a {service}, que escribe la receta y estima la nutrición y las raciones si faltan."
+            ),
+            Lang::En => format!(
+                "What you upload will be sent to {service}, which writes the recipe and estimates the nutrition and the servings if they are missing."
+            ),
+        }
+    }
+
+    pub fn import_web_needs_ai(&self, service: &str) -> String {
+        match self.lang {
+            Lang::Es => format!(
+                "Esta web no se puede leer sin IA. Si quieres, se enviará su texto a {service} para que lo intente."
+            ),
+            Lang::En => format!(
+                "This website cannot be read without AI. If you want, its text will be sent to {service} to try."
+            ),
+        }
+    }
+
+    pub fn import_ai_submit(&self, service: &str) -> String {
+        match self.lang {
+            Lang::Es => format!("Leer con {service}"),
+            Lang::En => format!("Read with {service}"),
         }
     }
 
@@ -292,9 +320,9 @@ impl Texts {
                 "Algún texto es demasiado largo. Acórtalo e inténtalo otra vez.",
                 "One of the texts is too long. Shorten it and try again.",
             ),
-            AppError::ImportDisabled => (
-                "La importación con IA no está activada.",
-                "The AI import is not turned on.",
+            AppError::ImportNeedsAi => (
+                "Esa web no publica la receta de una forma que se pueda leer. Prueba con otra o cópiala a mano.",
+                "That website does not publish the recipe in a way that can be read. Try another one or copy it by hand.",
             ),
             AppError::ImportSource => (
                 "No se ha podido leer. Prueba con otra foto JPG, PNG o WebP, un PDF con texto u otro enlace.",

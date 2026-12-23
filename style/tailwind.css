@@ -239,6 +239,14 @@
     @apply size-4 text-blue;
   }
 
+  .tag-plain {
+    @apply text-blue inset-ring-2 inset-ring-line;
+  }
+
+  .import-title {
+    @apply flex flex-wrap items-center gap-3 text-lg font-bold;
+  }
+
   .tag-butter {
     @apply bg-butter text-[#321810];
   }

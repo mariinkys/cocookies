@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use leptos::{ev::SubmitEvent, prelude::*};
+use leptos::{ev::SubmitEvent, html, prelude::*};
 use leptos_meta::Title;
 use leptos_router::{
     components::A,
@@ -28,7 +28,6 @@ const MAX_PHOTO_BYTES: f64 = 20.0 * 1024.0 * 1024.0;
 #[component]
 pub fn NewRecipePage() -> impl IntoView {
     let t = use_texts();
-    let ai_service = use_session().get_untracked().ai_service;
     let draft = RwSignal::new(Recipe {
         servings: 4,
         ingredients: vec![Ingredient::default(); 3],
@@ -39,7 +38,7 @@ pub fn NewRecipePage() -> impl IntoView {
         <Title text=t.new_recipe />
         <div class="mx-auto max-w-4xl">
             <h1 class="page-title mb-6">{t.new_recipe}</h1>
-            {ai_service.map(|service| view! { <ImportPanel service draft /> })}
+            <ImportPanel draft />
             {move || view! { <RecipeForm id=None recipe=draft.get() /> }}
         </div>
     }
@@ -75,47 +74,129 @@ pub fn EditRecipePage() -> impl IntoView {
 }
 
 #[component]
-fn ImportPanel(service: String, draft: RwSignal<Recipe>) -> impl IntoView {
+fn ImportPanel(draft: RwSignal<Recipe>) -> impl IntoView {
     let t = use_texts();
-    let import = Action::new_local(|form: &FormData| import_recipe(form.clone().into()));
+    let service = StoredValue::new(use_session().get_untracked().ai_service);
     let toaster = use_toaster();
-    on_finish(
-        move || import.value().get(),
-        move |recipe| {
+    let url_input = NodeRef::<html::Input>::new();
+    let unreadable_url = RwSignal::new(None::<String>);
+
+    let import = Action::new_local(|form: &FormData| import_recipe(form.clone().into()));
+    let import_with_ai = Action::new_local(|form: &FormData| import_recipe(form.clone().into()));
+    let is_busy = move || import.pending().get() || import_with_ai.pending().get();
+    Effect::new(move || match import.value().get() {
+        Some(Ok(recipe)) => {
             draft.set(recipe);
             toaster.success(t.imported);
+        }
+        Some(Err(AppError::ImportNeedsAi)) if service.read_value().is_some() => {
+            unreadable_url.set(url_input.get_untracked().map(|input| input.value()));
+        }
+        Some(Err(error)) => toaster.error(t.error(&error)),
+        None => {}
+    });
+    on_finish(
+        move || import_with_ai.value().get(),
+        move |recipe| {
+            draft.set(recipe);
+            unreadable_url.set(None);
+            toaster.success(t.imported_with_ai);
         },
     );
-    let submit = move |ev: SubmitEvent| {
-        ev.prevent_default();
-        if let Ok(form) = FormData::new_with_form(&event_target(&ev)) {
-            import.dispatch_local(form);
+    let submit_to = move |action: Action<FormData, Result<Recipe, AppError>>| {
+        move |ev: SubmitEvent| {
+            ev.prevent_default();
+            unreadable_url.set(None);
+            if let Ok(form) = FormData::new_with_form(&event_target(&ev)) {
+                action.dispatch_local(form);
+            }
+        }
+    };
+    let read_url_with_ai = move |_| {
+        if let (Some(url), Ok(form)) = (unreadable_url.get(), FormData::new())
+            && form.append_with_str("url_for_ai", &url).is_ok()
+        {
+            import_with_ai.dispatch_local(form);
         }
     };
 
     view! {
         <details class="panel panel-butter mb-8">
             <summary class="section-title cursor-pointer">{t.import_title}</summary>
-            <form class="mt-3 space-y-5" on:submit=submit>
-                <p class="max-w-prose">{t.import_hint} " " {t.import_service(&service)}</p>
-                <div class="grid gap-5 sm:grid-cols-2">
-                    <Field label=t.import_file>
+            <div class="mt-5 grid gap-8 md:auto-cols-fr md:grid-flow-col">
+                <form class="space-y-4" on:submit=submit_to(import)>
+                    <h3 class="import-title">
+                        {t.import_web} <span class="tag tag-plain">{t.without_ai}</span>
+                    </h3>
+                    <p>{t.import_web_hint}</p>
+                    <Field label=t.import_url>
                         <input
                             class="input"
-                            type="file"
-                            name="file"
-                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            type="url"
+                            name="url"
+                            placeholder="https://"
+                            required
+                            node_ref=url_input
                         />
                     </Field>
-                    <Field label=t.import_url>
-                        <input class="input" type="url" name="url" placeholder="https://" />
-                    </Field>
-                </div>
-                <p role="status">{move || import.pending().get().then_some(t.importing)}</p>
-                <button class="button button-primary" disabled=import.pending()>
-                    {t.import_submit}
-                </button>
-            </form>
+                    <button class="button button-primary" disabled=is_busy>
+                        {t.import_submit}
+                    </button>
+                </form>
+                {service
+                    .get_value()
+                    .map(|service| {
+                        view! {
+                            <form class="space-y-4" on:submit=submit_to(import_with_ai)>
+                                <h3 class="import-title">
+                                    {t.import_ai} <span class="tag tag-butter">{t.with_ai}</span>
+                                </h3>
+                                <p>{t.import_ai_hint(&service)}</p>
+                                <Field label=t.import_file>
+                                    <input
+                                        class="input"
+                                        type="file"
+                                        name="file"
+                                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                                        required
+                                    />
+                                </Field>
+                                <button class="button button-butter" disabled=is_busy>
+                                    {t.import_ai_submit(&service)}
+                                </button>
+                            </form>
+                        }
+                    })}
+            </div>
+            <div role="status">
+                {move || {
+                    if import_with_ai.pending().get() {
+                        return view! { <p class="mt-5 font-semibold">{t.import_ai_reading}</p> }
+                            .into_any();
+                    }
+                    if import.pending().get() {
+                        return view! { <p class="mt-5 font-semibold">{t.import_reading}</p> }
+                            .into_any();
+                    }
+                    let service = service.get_value().filter(|_| unreadable_url.read().is_some());
+                    service
+                        .map(|service| {
+                            view! {
+                                <div class="mt-6 space-y-4 rounded-2xl border-2 border-butter p-5">
+                                    <p>{t.import_web_needs_ai(&service)}</p>
+                                    <button
+                                        type="button"
+                                        class="button button-butter"
+                                        on:click=read_url_with_ai
+                                    >
+                                        {t.import_ai_submit(&service)}
+                                    </button>
+                                </div>
+                            }
+                        })
+                        .into_any()
+                }}
+            </div>
         </details>
     }
 }

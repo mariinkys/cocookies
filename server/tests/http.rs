@@ -398,23 +398,29 @@ async fn guests_and_registration_can_be_turned_off() {
 }
 
 #[tokio::test]
-async fn the_ai_import_is_off_without_a_service() {
+async fn files_need_a_service_to_be_imported() {
+    let import = async |server: &Server, field: &str| {
+        let ana = server.register("ana").await;
+        let page = text(server.get("/recipes/new", &ana).await).await;
+        let request = Request::post(ImportRecipe::PATH)
+            .header(header::COOKIE, &ana)
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
+            .body(Body::from(format!(
+                "--x\r\ncontent-disposition: form-data; name={field}\r\n--x--\r\n"
+            )));
+        (page, text(server.send(request.unwrap()).await).await)
+    };
+    let photo = "file\r\n\r\n\u{0}";
+
     let server = Server::start(|_| {}).await;
-    let ana = server.register("ana").await;
-    let page = text(server.get("/recipes/new", &ana).await).await;
-    assert!(page.contains("Importar con IA") && page.contains("se enviará a Claude"));
+    let (page, error) = import(&server, photo).await;
+    assert!(page.contains("name=\"file\"") && page.contains("Leer con Claude"));
+    assert_eq!(error, "\"ImportSource\"");
 
     let server = Server::start(|config| config.ai = None).await;
-    let ana = server.register("ana").await;
-    let page = text(server.get("/recipes/new", &ana).await).await;
-    assert!(page.contains("Guardar receta") && !page.contains("Importar con IA"));
-
-    let request = Request::post(ImportRecipe::PATH)
-        .header(header::COOKIE, &ana)
-        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=x")
-        .body(Body::from("--x--\r\n"));
-    let response = server.send(request.unwrap()).await;
-    assert_eq!(text(response).await, "\"ImportDisabled\"");
+    let (page, error) = import(&server, "url\r\n\r\nhttp://127.0.0.1/").await;
+    assert!(page.contains("name=\"url\"") && !page.contains("Con IA"));
+    assert_eq!(error, "\"ImportSource\"");
 }
 
 #[tokio::test]

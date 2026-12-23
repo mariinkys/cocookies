@@ -29,7 +29,7 @@ krilla = { workspace = true, optional = true }
 leptos_axum = { workspace = true, optional = true }
 lopdf = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
-scraper = { workspace = true, optional = true }
+html5ever = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 skrifa = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
@@ -59,7 +59,7 @@ ssr = [
     "dep:leptos_axum",
     "dep:lopdf",
     "dep:reqwest",
-    "dep:scraper",
+    "dep:html5ever",
     "dep:sha2",
     "dep:skrifa",
     "dep:sqlx",

@@ -3,11 +3,13 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod fetch;
+pub mod html;
 pub mod images;
 pub mod import;
 pub mod pdf;
 pub mod rate_limit;
 pub mod recipes;
+pub mod web_recipe;
 
 use std::sync::Arc;
 

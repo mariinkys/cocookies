@@ -205,21 +205,18 @@ pub async fn delete_label(kind: LabelKind, name: String) -> Result<(), AppError>
 pub async fn import_recipe(data: MultipartData) -> Result<Recipe, AppError> {
     require_account().await?;
     let state = state();
-    let ai = state.ai.clone().ok_or(AppError::ImportDisabled)?;
     let lang = crate::preferences::current_lang();
 
     let mut form = data.into_inner().ok_or(AppError::Internal)?;
-    let mut source = None;
-    while let Ok(Some(field)) = form.next_field().await {
-        let name = field.name().unwrap_or_default().to_owned();
-        let content = field.bytes().await.map_err(|_| AppError::ImportSource)?;
-        if content.is_empty() {
-            continue;
-        }
-        source = Some(match name.as_str() {
-            "url" => import::from_url(&state, &String::from_utf8_lossy(&content)).await?,
-            _ => import::from_file(content.to_vec()).await?,
-        });
-    }
-    import::extract(&state, &ai, source.ok_or(AppError::ImportSource)?, lang).await
+    let field = form.next_field().await.ok().flatten();
+    let field = field.ok_or(AppError::ImportSource)?;
+    let name = field.name().unwrap_or_default().to_owned();
+    let content = field.bytes().await.map_err(|_| AppError::ImportSource)?;
+    let url = String::from_utf8_lossy(&content);
+    let source = match name.as_str() {
+        "url" => return import::read_url(&state, &url, lang).await,
+        "url_for_ai" => import::from_url(&state, &url).await?,
+        _ => import::from_file(content.to_vec()).await?,
+    };
+    import::extract(&state, source, lang).await
 }

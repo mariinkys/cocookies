@@ -10,10 +10,10 @@ use app::{
 };
 use axum::{
     Router,
-    body::Body,
+    body::{Body, to_bytes},
     extract::{Path, Request, State},
     http::{
-        HeaderMap, HeaderName, HeaderValue, StatusCode,
+        HeaderMap, HeaderName, HeaderValue, Method, StatusCode,
         header::{
             CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
             REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
@@ -55,6 +55,7 @@ pub fn router(state: AppState, options: LeptosOptions) -> Router {
             move || shell(options.clone())
         })
         .fallback(file_and_error_handler_with_context(context, shell))
+        .layer(middleware::from_fn(finish_page))
         .layer(middleware::from_fn_with_state(state.clone(), load_session))
         .with_state(options);
 
@@ -116,6 +117,27 @@ async fn load_session(State(state): State<AppState>, mut request: Request, next:
         ai_service: state.config.ai.as_ref().map(AiConfig::service),
     });
     next.run(request).await
+}
+
+/// Leptos 0.8 can lock a thread forever when a visitor leaves while their page is being rendered,
+/// so pages are always rendered to the end.
+async fn finish_page(request: Request, next: Next) -> Response {
+    if request.method() != Method::GET {
+        return next.run(request).await;
+    }
+    let page = tokio::spawn(async move {
+        let (parts, body) = next.run(request).await.into_parts();
+        let kind = parts.headers.get(CONTENT_TYPE);
+        if kind.is_none_or(|kind| !kind.as_bytes().starts_with(b"text/html")) {
+            return Ok(Response::from_parts(parts, body));
+        }
+        let page = to_bytes(body, usize::MAX).await?;
+        Ok::<_, axum::Error>(Response::from_parts(parts, page.into()))
+    });
+    match page.await {
+        Ok(Ok(page)) => page,
+        _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 async fn limit_body(request: Request, next: Next) -> Response {

@@ -1,10 +1,11 @@
-use scraper::{Html, Node, Selector};
 use serde_json::{Value, json};
 
 use super::{
     AppState,
-    ai::{Ai, Content},
-    fetch, images,
+    ai::Content,
+    fetch,
+    html::{self, Page},
+    images, web_recipe,
 };
 use crate::{error::AppError, i18n::Lang, models::Recipe};
 
@@ -24,14 +25,26 @@ pub enum Source {
     Image(Vec<u8>),
 }
 
+/// Reads the recipe that a website publishes, without AI.
+pub async fn read_url(state: &AppState, url: &str, lang: Lang) -> Result<Recipe, AppError> {
+    let page = download(state, url).await?;
+    web_recipe::read(&page, lang).ok_or(AppError::ImportNeedsAi)
+}
+
 pub async fn from_url(state: &AppState, url: &str) -> Result<Source, AppError> {
+    non_empty(page_text(download(state, url).await?))
+}
+
+async fn download(state: &AppState, url: &str) -> Result<Page, AppError> {
     let page = fetch::download(&state.http, url, MAX_PAGE_BYTES)
         .await
         .map_err(|error| {
             tracing::info!(%error, "recipe page not available");
             AppError::ImportSource
         })?;
-    non_empty(html_text(&String::from_utf8_lossy(&page)))
+    tokio::task::spawn_blocking(move || html::read(&String::from_utf8_lossy(&page)))
+        .await
+        .map_err(AppError::internal)
 }
 
 pub async fn from_file(file: Vec<u8>) -> Result<Source, AppError> {
@@ -69,17 +82,14 @@ fn non_empty(text: String) -> Result<Source, AppError> {
     Ok(Source::Text(text))
 }
 
-pub async fn extract(
-    state: &AppState,
-    ai: &Ai,
-    source: Source,
-    lang: Lang,
-) -> Result<Recipe, AppError> {
+/// Asks the AI service for the recipe of a photo or a text.
+pub async fn extract(state: &AppState, source: Source, lang: Lang) -> Result<Recipe, AppError> {
     let language = match lang {
         Lang::Es => "Spanish",
         Lang::En => "English",
     };
     let instructions = format!("{PROMPT} Write everything in {language}.");
+    let ai = state.ai.as_ref().ok_or(AppError::ImportNeedsAi)?;
     let content = match source {
         Source::Text(text) => Content::Text(text),
         Source::Image(image) => Content::Jpeg(images::for_reading(state, image).await?),
@@ -167,29 +177,16 @@ fn pdf_text(file: &[u8]) -> String {
     compact(&text.join(" "))
 }
 
-/// Most recipe sites embed the recipe as JSON-LD, which is more reliable than the visible text.
-fn html_text(html: &str) -> String {
-    let html = Html::parse_document(html);
-    let json_ld = Selector::parse(r#"script[type="application/ld+json"]"#).expect("valid selector");
-    let structured = html
-        .select(&json_ld)
-        .map(|script| script.text().collect::<String>())
-        .find(|json| json.contains("\"Recipe\""));
-    if let Some(recipe) = structured {
-        return compact(&recipe);
-    }
-
-    let is_hidden = |node: &Node| {
-        node.as_element()
-            .is_some_and(|e| matches!(e.name(), "script" | "style" | "noscript" | "svg" | "nav"))
-    };
-    let visible: Vec<&str> = html
-        .tree
-        .nodes()
-        .filter(|node| !node.ancestors().any(|parent| is_hidden(parent.value())))
-        .filter_map(|node| node.value().as_text().map(|text| &**text))
-        .collect();
-    compact(&visible.join(" "))
+/// The structured data of a recipe is more reliable than the visible text.
+fn page_text(page: Page) -> String {
+    let is_recipe = |json: &String| json.contains("\"Recipe\"");
+    compact(
+        &page
+            .json_ld
+            .into_iter()
+            .find(is_recipe)
+            .unwrap_or(page.text),
+    )
 }
 
 fn compact(text: &str) -> String {
@@ -204,11 +201,14 @@ mod tests {
     #[test]
     fn reads_pages() {
         let page = "<style>p{}</style><h1>Flan &amp; nata</h1><script>x</script><p>Huevos</p>";
-        assert_eq!(html_text(page), "Flan & nata Huevos");
+        assert_eq!(page_text(html::read(page)), "Flan & nata Huevos");
 
         let page = r#"<p>Anuncio</p>
             <script type="application/ld+json">{"@type":"Recipe","name":"Flan"}</script>"#;
-        assert_eq!(html_text(page), r#"{"@type":"Recipe","name":"Flan"}"#);
+        assert_eq!(
+            page_text(html::read(page)),
+            r#"{"@type":"Recipe","name":"Flan"}"#
+        );
     }
 
     #[tokio::test]
