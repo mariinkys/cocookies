@@ -175,10 +175,17 @@ pub struct RecipePage {
     pub pages: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum LabelKind {
+    Category,
+    Difficulty,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Labels {
-    pub categories: Vec<String>,
-    pub difficulties: Vec<String>,
+#[cfg_attr(feature = "ssr", derive(sqlx::FromRow))]
+pub struct Label {
+    pub name: String,
+    pub recipes: u32,
 }
 
 fn fits(text: &str, max: usize) -> bool {

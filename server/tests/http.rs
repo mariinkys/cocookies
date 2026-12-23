@@ -2,8 +2,8 @@ use std::{io::Cursor, path::PathBuf, time::Duration};
 
 use app::{
     api::{
-        ChangePassword, DeleteAccount, DeleteRecipe, ImportRecipe, ListRecipes, Login, Logout,
-        LogoutEverywhere, Register, SaveRecipe,
+        ChangePassword, DeleteAccount, DeleteLabel, DeleteRecipe, ImportRecipe, ListLabels,
+        ListRecipes, Login, Logout, LogoutEverywhere, Register, SaveRecipe,
     },
     backend::{AppState, config::Config},
 };
@@ -263,6 +263,32 @@ async fn only_owners_change_recipes() {
         .await;
     let page = server.get(&format!("/recipes/{id}"), &ana).await;
     assert_eq!(page.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn deleting_a_label_keeps_its_recipes() {
+    let server = Server::start(|_| {}).await;
+    let ana = server.register("ana").await;
+    let bob = server.register("bob").await;
+    let id = server.create("Flan", true, &ana).await;
+    server.create("Natillas", true, &ana).await;
+    server.create("Torrijas", true, &bob).await;
+
+    let labels = async |cookie: &str| {
+        let response = server.form(ListLabels::PATH, "kind=Category", cookie).await;
+        text(response).await
+    };
+    assert_eq!(labels(&ana).await, r#"[{"name":"Postres","recipes":2}]"#);
+
+    let delete = "kind=Category&name=Postres";
+    let response = server.form(DeleteLabel::PATH, delete, "").await;
+    assert_eq!(text(response).await, "\"Unauthorized\"");
+    server.form(DeleteLabel::PATH, delete, &ana).await;
+    assert_eq!(labels(&ana).await, "[]");
+    assert_eq!(labels(&bob).await, r#"[{"name":"Postres","recipes":1}]"#);
+
+    let page = text(server.get(&format!("/recipes/{id}"), &ana).await).await;
+    assert!(page.contains("Flan") && !page.contains("Postres"));
 }
 
 #[tokio::test]

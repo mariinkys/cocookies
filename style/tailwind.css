@@ -195,8 +195,20 @@
     @apply block;
   }
 
-  .options button {
-    @apply w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-tray focus-visible:bg-tray;
+  .options li {
+    @apply flex items-center rounded-lg hover:bg-tray;
+  }
+
+  .option {
+    @apply min-w-0 flex-1 cursor-pointer truncate rounded-lg px-3 py-2 text-left;
+  }
+
+  .option-delete {
+    @apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:text-berry;
+  }
+
+  .option-delete .icon {
+    @apply size-5;
   }
 
   .tag {

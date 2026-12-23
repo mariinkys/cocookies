@@ -5,7 +5,7 @@ use leptos::{
 
 use crate::{
     error::AppError,
-    models::{Labels, Recipe, RecipeDetails, RecipePage, RecipeQuery, User},
+    models::{Label, LabelKind, Recipe, RecipeDetails, RecipePage, RecipeQuery, User},
 };
 
 #[cfg(feature = "ssr")]
@@ -190,9 +190,15 @@ pub async fn delete_recipe(id: String) -> Result<(), AppError> {
 }
 
 #[server]
-pub async fn list_labels() -> Result<Labels, AppError> {
+pub async fn list_labels(kind: LabelKind) -> Result<Vec<Label>, AppError> {
     let account = require_account().await?;
-    recipes::labels(&state().db, &account.id).await
+    recipes::labels(&state().db, &account.id, kind).await
+}
+
+#[server]
+pub async fn delete_label(kind: LabelKind, name: String) -> Result<(), AppError> {
+    let account = require_account().await?;
+    recipes::delete_label(&state().db, &account.id, kind, &name).await
 }
 
 #[server(input = MultipartFormData)]

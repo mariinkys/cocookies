@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
+use leptos::{ev::SubmitEvent, prelude::*};
 use leptos_meta::Title;
 use leptos_router::{
     components::A,
@@ -9,17 +9,17 @@ use leptos_router::{
 use web_sys::{File, FormData, HtmlFormElement, wasm_bindgen::JsCast};
 
 use crate::{
-    api::{get_recipe, import_recipe, list_labels, save_recipe},
+    api::{get_recipe, import_recipe, save_recipe},
     components::{
-        combobox::Combobox,
         form::Field,
+        label_field::LabelField,
         layout::use_session,
         photo::PhotoField,
         toast::{on_finish, use_toaster},
     },
     error::AppError,
     i18n::use_texts,
-    models::{Ingredient, Labels, Nutrition, Recipe, Step, format_number, parse_number},
+    models::{Ingredient, LabelKind, Nutrition, Recipe, Step, format_number, parse_number},
     pages::not_found::NotFound,
 };
 
@@ -400,14 +400,6 @@ fn RecipeForm(id: Option<String>, recipe: Recipe) -> impl IntoView {
 #[component]
 fn BasicFields(fields: Fields) -> impl IntoView {
     let t = use_texts();
-    let labels = RwSignal::new(Labels::default());
-    Effect::new(move || {
-        spawn_local(async move {
-            if let Ok(saved) = list_labels().await {
-                labels.try_set(saved);
-            }
-        });
-    });
 
     view! {
         <section class="panel grid gap-5 sm:grid-cols-6">
@@ -440,20 +432,10 @@ fn BasicFields(fields: Fields) -> impl IntoView {
                 </Field>
             </div>
             <div class="sm:col-span-3">
-                <Combobox
-                    id="category"
-                    label=t.category
-                    value=fields.category
-                    options=Signal::derive(move || labels.get().categories)
-                />
+                <LabelField kind=LabelKind::Category value=fields.category />
             </div>
             <div class="sm:col-span-3">
-                <Combobox
-                    id="difficulty"
-                    label=t.difficulty
-                    value=fields.difficulty
-                    options=Signal::derive(move || labels.get().difficulties)
-                />
+                <LabelField kind=LabelKind::Difficulty value=fields.difficulty />
             </div>
         </section>
     }

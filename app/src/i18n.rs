@@ -137,6 +137,8 @@ texts! {
     title: "Título", "Title";
     description: "Descripción", "Description";
     difficulty: "Dificultad", "Difficulty";
+    delete: "Eliminar", "Delete";
+    label_deleted: "Eliminada de la lista", "Removed from the list";
     first_label_hint: "Escríbela y la próxima vez podrás elegirla", "Type it and you can pick it next time";
     label_hint: "Elige una o escribe una nueva", "Pick one or type a new one";
     photo: "Foto", "Photo";
@@ -193,6 +195,28 @@ texts! {
 }
 
 impl Texts {
+    pub fn delete_label_question(&self, name: &str) -> String {
+        match self.lang {
+            Lang::Es => format!("¿Eliminar «{name}»?"),
+            Lang::En => format!("Delete “{name}”?"),
+        }
+    }
+
+    pub fn label_usage(&self, recipes: u32) -> String {
+        match (self.lang, recipes) {
+            (Lang::Es, 0) => "No la usa ninguna receta.".to_owned(),
+            (Lang::Es, 1) => "La usa 1 receta. No se borrará, pero se quedará sin ella.".to_owned(),
+            (Lang::Es, _) => {
+                format!("La usan {recipes} recetas. No se borrarán, pero se quedarán sin ella.")
+            }
+            (Lang::En, 0) => "No recipe uses it.".to_owned(),
+            (Lang::En, 1) => "1 recipe uses it. It will stay, without this label.".to_owned(),
+            (Lang::En, _) => {
+                format!("{recipes} recipes use it. They will stay, without this label.")
+            }
+        }
+    }
+
     pub fn error(&self, error: &AppError) -> &'static str {
         let (es, en) = match error {
             AppError::Unauthorized => ("Inicia sesión para continuar.", "Sign in to continue."),

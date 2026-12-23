@@ -3,7 +3,9 @@ use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 use super::{AppState, images};
 use crate::{
     error::AppError,
-    models::{Labels, Recipe, RecipeCard, RecipeDetails, RecipePage, RecipeQuery, Scope, Sort},
+    models::{
+        Label, LabelKind, Recipe, RecipeCard, RecipeDetails, RecipePage, RecipeQuery, Scope, Sort,
+    },
 };
 
 const PAGE_SIZE: u32 = 12;
@@ -203,8 +205,9 @@ async fn write(
     let has_new_image = new_image.is_some();
     let image = new_image.or(kept_image);
 
-    let category_id = label_id(&mut tx, Label::Category, user_id, &recipe.category).await?;
-    let difficulty_id = label_id(&mut tx, Label::Difficulty, user_id, &recipe.difficulty).await?;
+    let category_id = label_id(&mut tx, LabelKind::Category, user_id, &recipe.category).await?;
+    let difficulty_id =
+        label_id(&mut tx, LabelKind::Difficulty, user_id, &recipe.difficulty).await?;
     sqlx::query(
         "UPDATE recipes SET category_id = ?, difficulty_id = ?, title = ?, description = ?,
                 prep_time = ?, cook_time = ?, servings = ?, shared = ?, image = ?,
@@ -329,37 +332,60 @@ pub async fn image(
     images::read(state, name).await.ok_or(AppError::NotFound)
 }
 
-pub async fn labels(db: &SqlitePool, user_id: &str) -> Result<Labels, AppError> {
-    let categories =
-        sqlx::query_scalar("SELECT name FROM categories WHERE user_id = ? ORDER BY name");
-    let difficulties =
-        sqlx::query_scalar("SELECT name FROM difficulties WHERE user_id = ? ORDER BY name");
-    Ok(Labels {
-        categories: categories.bind(user_id).fetch_all(db).await?,
-        difficulties: difficulties.bind(user_id).fetch_all(db).await?,
-    })
+pub async fn labels(
+    db: &SqlitePool,
+    user_id: &str,
+    kind: LabelKind,
+) -> Result<Vec<Label>, AppError> {
+    let select = match kind {
+        LabelKind::Category => {
+            "SELECT l.name, COUNT(r.id) AS recipes FROM categories l
+             LEFT JOIN recipes r ON r.category_id = l.id
+             WHERE l.user_id = ? GROUP BY l.id ORDER BY l.name COLLATE NOCASE"
+        }
+        LabelKind::Difficulty => {
+            "SELECT l.name, COUNT(r.id) AS recipes FROM difficulties l
+             LEFT JOIN recipes r ON r.difficulty_id = l.id
+             WHERE l.user_id = ? GROUP BY l.id ORDER BY l.name COLLATE NOCASE"
+        }
+    };
+    Ok(sqlx::query_as(select).bind(user_id).fetch_all(db).await?)
 }
 
-enum Label {
-    Category,
-    Difficulty,
+/// The recipes that use it stay, without that label.
+pub async fn delete_label(
+    db: &SqlitePool,
+    user_id: &str,
+    kind: LabelKind,
+    name: &str,
+) -> Result<(), AppError> {
+    let delete = match kind {
+        LabelKind::Category => "DELETE FROM categories WHERE user_id = ? AND name = ?",
+        LabelKind::Difficulty => "DELETE FROM difficulties WHERE user_id = ? AND name = ?",
+    };
+    sqlx::query(delete)
+        .bind(user_id)
+        .bind(name)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 async fn label_id(
     db: &mut SqliteConnection,
-    label: Label,
+    kind: LabelKind,
     user_id: &str,
     name: &Option<String>,
 ) -> Result<Option<String>, AppError> {
     let Some(name) = name else {
         return Ok(None);
     };
-    let (insert, select) = match label {
-        Label::Category => (
+    let (insert, select) = match kind {
+        LabelKind::Category => (
             "INSERT OR IGNORE INTO categories (id, user_id, name) VALUES (?, ?, ?)",
             "SELECT id FROM categories WHERE user_id = ? AND name = ?",
         ),
-        Label::Difficulty => (
+        LabelKind::Difficulty => (
             "INSERT OR IGNORE INTO difficulties (id, user_id, name) VALUES (?, ?, ?)",
             "SELECT id FROM difficulties WHERE user_id = ? AND name = ?",
         ),
