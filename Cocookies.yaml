@@ -19,6 +19,11 @@ services:
       - target: 8080
         published: "8080"
         protocol: tcp
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     volumes:
       - type: bind

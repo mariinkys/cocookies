@@ -1,5 +1,5 @@
 use std::{
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::Arc,
     time::Duration,
 };
@@ -66,13 +66,11 @@ impl Resolve for PublicResolver {
     }
 }
 
+/// Only IPv4: the devices of a home network can have public IPv6 addresses.
 fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => is_public_v4(ip),
-        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
-            Some(ip) => is_public_v4(ip),
-            None => is_public_v6(ip),
-        },
+        IpAddr::V6(_) => false,
     }
 }
 
@@ -93,14 +91,6 @@ fn is_public_v4(ip: Ipv4Addr) -> bool {
         || a >= 240)
 }
 
-/// Public IPv6 lives in `2000::/3`. Inside it, 6to4 (`2002::/16`) and `2001::/23` can wrap
-/// private addresses.
-fn is_public_v6(ip: Ipv6Addr) -> bool {
-    let [a, b, ..] = ip.segments();
-    let documentation = a == 0x2001 && b == 0x0db8;
-    (0x2000..0x4000).contains(&a) && a != 0x2002 && !(a == 0x2001 && b < 0x0200) && !documentation
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,15 +107,11 @@ mod tests {
             "http://[::1]",
             "http://[::ffff:127.0.0.1]",
             "http://[fd00::1]",
-            "http://[2002:7f00:1::]",
+            "https://[2606:4700::1111]",
         ] {
             assert!(!allowed(url), "{url}");
         }
-        for url in [
-            "https://example.com/recipe",
-            "https://1.1.1.1",
-            "https://[2606:4700::1111]",
-        ] {
+        for url in ["https://example.com/recipe", "https://1.1.1.1"] {
             assert!(allowed(url), "{url}");
         }
     }

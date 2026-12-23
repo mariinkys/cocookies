@@ -154,6 +154,22 @@ pub async fn change_password(
     create_session(&state.db, &account.id).await
 }
 
+/// For whoever runs the server. Returns a temporary password and unlocks the account.
+pub async fn reset_password(state: &AppState, email: &str) -> Result<String, AppError> {
+    let password = random_text::<12>()?;
+    let user_id: String = sqlx::query_scalar(
+        "UPDATE users SET password = ?, failed_login_attempts = 0, locked_until = NULL
+         WHERE email = ? RETURNING id",
+    )
+    .bind(hash_password(password.clone()).await?)
+    .bind(email.trim())
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    close_sessions(&state.db, &user_id).await?;
+    Ok(password)
+}
+
 pub async fn delete_account(
     state: &AppState,
     account: Account,
@@ -184,9 +200,7 @@ async fn confirm_password(account: &Account, password: String) -> Result<(), App
 }
 
 async fn create_session(db: &SqlitePool, user_id: &str) -> Result<String, AppError> {
-    let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).map_err(AppError::internal)?;
-    let token = URL_SAFE_NO_PAD.encode(bytes);
+    let token = random_text::<32>()?;
 
     sqlx::query(
         "DELETE FROM sessions
@@ -220,9 +234,13 @@ pub async fn logout(state: &AppState, headers: &HeaderMap) -> Result<(), AppErro
 }
 
 pub async fn logout_everywhere(state: &AppState, account: &Account) -> Result<(), AppError> {
+    close_sessions(&state.db, &account.id).await
+}
+
+async fn close_sessions(db: &SqlitePool, user_id: &str) -> Result<(), AppError> {
     sqlx::query("DELETE FROM sessions WHERE user_id = ?")
-        .bind(&account.id)
-        .execute(&state.db)
+        .bind(user_id)
+        .execute(db)
         .await?;
     Ok(())
 }
@@ -351,6 +369,12 @@ pub fn client_ip(state: &AppState, parts: &Parts) -> IpAddr {
     trusted.or_else(direct).unwrap_or([0, 0, 0, 0].into())
 }
 
+fn random_text<const BYTES: usize>() -> Result<String, AppError> {
+    let mut bytes = [0; BYTES];
+    getrandom::fill(&mut bytes).map_err(AppError::internal)?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
 fn hash_token(token: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(token))
 }
@@ -410,5 +434,30 @@ mod tests {
             .unwrap();
             assert_eq!(used_now, last_used == "-13 days");
         }
+    }
+
+    #[tokio::test]
+    async fn a_forgotten_password_can_be_replaced() {
+        let test = TestState::new().await;
+        let state = &test.state;
+        let ana = "ana@example.com";
+        for email in [ana, "eva@example.com"] {
+            let token = register(state, "Ana", email, "password1".into()).await;
+            assert!(token.is_ok());
+        }
+        for _ in 0..MAX_FAILED_LOGINS {
+            assert!(login(state, ana, "wrong".into()).await.is_err());
+        }
+
+        let password = reset_password(state, ana).await.unwrap();
+        let open_sessions: u32 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(open_sessions, 1);
+        assert!(login(state, ana, "password1".into()).await.is_err());
+        assert!(login(state, ana, password).await.is_ok());
+        let unknown = reset_password(state, "nobody@example.com").await;
+        assert_eq!(unknown, Err(AppError::NotFound));
     }
 }

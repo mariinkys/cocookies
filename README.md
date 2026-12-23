@@ -44,9 +44,18 @@ The app is served on port 8080. Create your account and, if nobody else needs on
 The Docker image keeps the database and the photos in `/app/data`, so that volume is all you need to
 back up.
 
+### Forgotten passwords
+
+```sh
+docker exec cocookies /app/server reset-password ana@example.com
+```
+
+It prints a temporary password, unlocks the account and signs it out everywhere. With Docker
+Compose, use `docker compose exec cocookies` instead of `docker exec cocookies`.
+
 ### AI import
 
-Most recipe websites are read without AI. For photos, PDFs and the rest, choose a service. If you set several, the first one in this table is used.
+Most recipe websites are read without AI. Only websites with IPv4 can be imported. For photos, PDFs and the rest, choose a service. If you set several, the first one in this table is used.
 
 | Service | Variables |
 |---|---|
